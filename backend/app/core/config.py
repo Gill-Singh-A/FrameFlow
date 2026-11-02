@@ -1,0 +1,139 @@
+"""Deployment configuration, validated once at startup."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from ipaddress import ip_address
+from pathlib import Path
+from typing import Literal, Self
+from urllib.parse import urlsplit
+
+from pydantic import Field, SecretStr, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_BACKEND_ROOT = Path(__file__).resolve().parents[2]
+LOOPBACK_NAMES = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
+def _is_loopback(host: str) -> bool:
+    if host in LOOPBACK_NAMES:
+        return True
+    try:
+        return ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+class Settings(BaseSettings):
+    # The repository-root file is shared with Docker Compose; backend/.env overrides it.
+    model_config = SettingsConfigDict(
+        env_file=(_BACKEND_ROOT.parent / ".env", _BACKEND_ROOT / ".env"),
+        extra="ignore",
+        populate_by_name=True,
+    )
+
+    app_env: Literal["development", "test", "production"] = "development"
+    app_host: str = "127.0.0.1"
+    app_port: int = Field(default=8096, ge=1, le=65535)
+    app_data_dir: Path = Path("./data")
+    database_url: str | None = None
+    frontend_dist: Path | None = None
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+
+    # Metadata. The API host is configurable because some ISPs block one TMDB
+    # hostname while the other stays reachable; see docs/troubleshooting.md.
+    tmdb_api_key: SecretStr | None = None
+    tmdb_api_base_url: str = "https://api.tmdb.org/3"
+    tmdb_image_base_url: str = "https://image.tmdb.org/t/p"
+    tvmaze_enabled: bool = True
+    tvmaze_api_base_url: str = "https://api.tvmaze.com"
+    tvmaze_image_base_url: str = "https://static.tvmaze.com"
+    metadata_timeout_seconds: float = Field(default=6.0, gt=0, le=30)
+    metadata_search_cache_hours: int = Field(default=24, ge=0, le=720)
+
+    # Torrent engine: validated now, consumed from Phase 2.
+    torrent_listen_port: int = Field(default=51413, ge=1024, le=65535)
+    torrent_max_active_sessions: int = Field(default=2, ge=1, le=16)
+    torrent_download_limit_kib: int = Field(default=0, ge=0)
+    torrent_upload_limit_kib: int = Field(default=0, ge=0)
+    torrent_enable_dht: bool = True
+    torrent_enable_pex: bool = True
+    torrent_enable_lsd: bool = False
+
+    # Playback: validated now, consumed from Phase 3.
+    playback_startup_buffer_seconds: int = Field(default=20, ge=1, le=300)
+    playback_forward_buffer_seconds: int = Field(default=90, ge=5, le=1800)
+    playback_backward_buffer_seconds: int = Field(default=15, ge=0, le=600)
+    playback_max_cache_gib: int = Field(default=30, ge=1)
+    ffmpeg_path: str = "ffmpeg"
+    ffprobe_path: str = "ffprobe"
+
+    # Security
+    enable_lan_access: bool = False
+    local_auth_required: bool = True
+    # Set by the Docker image only. Binding 0.0.0.0 is then confined by the
+    # compose port mapping, which publishes to the host's loopback.
+    app_in_container: bool = False
+    allowed_hosts: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _validate_exposure(self) -> Self:
+        if self.enable_lan_access:
+            raise ValueError(
+                "ENABLE_LAN_ACCESS=true is refused: LAN authentication is not implemented "
+                "yet (roadmap Phase 6), and Lantern will not serve a LAN without it."
+            )
+        if not _is_loopback(self.app_host) and not self.app_in_container:
+            raise ValueError(
+                f"APP_HOST={self.app_host!r} is not a loopback address. Lantern binds to "
+                "127.0.0.1 unless LAN access is explicitly enabled."
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _validate_provider_urls(self) -> Self:
+        for name in (
+            "tmdb_api_base_url",
+            "tmdb_image_base_url",
+            "tvmaze_api_base_url",
+            "tvmaze_image_base_url",
+        ):
+            parts = urlsplit(getattr(self, name))
+            if parts.scheme not in {"http", "https"} or not parts.netloc:
+                raise ValueError(f"{name.upper()} must be an absolute http(s) URL")
+            if self.app_env == "production" and parts.scheme != "https":
+                raise ValueError(f"{name.upper()} must use https in production")
+        return self
+
+    @model_validator(mode="after")
+    def _validate_buffers(self) -> Self:
+        if self.playback_startup_buffer_seconds > self.playback_forward_buffer_seconds:
+            raise ValueError(
+                "PLAYBACK_STARTUP_BUFFER_SECONDS cannot exceed PLAYBACK_FORWARD_BUFFER_SECONDS"
+            )
+        return self
+
+    @property
+    def data_dir(self) -> Path:
+        return self.app_data_dir.expanduser().resolve()
+
+    @property
+    def artwork_dir(self) -> Path:
+        return self.data_dir / "artwork"
+
+    @property
+    def resolved_database_url(self) -> str:
+        return self.database_url or f"sqlite+aiosqlite:///{self.data_dir / 'app.db'}"
+
+    @property
+    def tmdb_configured(self) -> bool:
+        return self.tmdb_api_key is not None and bool(self.tmdb_api_key.get_secret_value())
+
+    @property
+    def trusted_hosts(self) -> frozenset[str]:
+        return frozenset({*LOOPBACK_NAMES, *(h.lower() for h in self.allowed_hosts)})
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
