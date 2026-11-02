@@ -1,0 +1,154 @@
+export type MediaType = "movie" | "series" | "documentary" | "unknown";
+export type TypeFilter = "movie" | "series" | "documentary";
+
+export interface Progress {
+  fraction: number;
+  position_seconds: number;
+  duration_seconds: number;
+}
+
+export interface Card {
+  id: string;
+  media_type: MediaType;
+  is_documentary: boolean;
+  title: string;
+  year: number | null;
+  overview: string | null;
+  genres: string[];
+  poster_url: string | null;
+  backdrop_url: string | null;
+  in_my_list: boolean;
+  progress: Progress | null;
+}
+
+export interface MediaRail {
+  kind: "media";
+  id: string;
+  title: string;
+  items: Card[];
+}
+
+export interface GenreRail {
+  kind: "genres";
+  id: string;
+  title: string;
+  genres: { name: string; count: number }[];
+}
+
+export type Rail = MediaRail | GenreRail;
+
+export interface Home {
+  featured: Card | null;
+  rails: Rail[];
+  library_size: number;
+}
+
+export interface Credit {
+  name: string;
+  role: "cast" | "crew";
+  job: string | null;
+  character: string | null;
+}
+
+export interface Episode {
+  id: string;
+  episode_number: number;
+  title: string | null;
+  overview: string | null;
+  air_date: string | null;
+  runtime_seconds: number | null;
+  still_url: string | null;
+  progress: Progress | null;
+  is_watched: boolean;
+}
+
+export interface Season {
+  id: string;
+  season_number: number;
+  title: string | null;
+  overview: string | null;
+  air_date: string | null;
+  poster_url: string | null;
+  episodes: Episode[];
+}
+
+export interface MediaDetail extends Card {
+  original_title: string | null;
+  release_date: string | null;
+  runtime_seconds: number | null;
+  languages: string[];
+  credits: Credit[];
+  age_rating: string | null;
+  rating: { value: number; scale: number; source: string; retrieved_at: string | null } | null;
+  seasons: Season[];
+  metadata: {
+    provider: string | null;
+    external_id: string | null;
+    confidence: number | null;
+    attribution: string | null;
+  };
+}
+
+export interface SearchResult {
+  provider: string;
+  provider_name: string;
+  external_id: string;
+  media_type: MediaType;
+  is_documentary: boolean;
+  title: string;
+  year: number | null;
+  overview: string | null;
+  language: string | null;
+  genres: string[];
+  poster_url: string | null;
+  media_id: string | null;
+}
+
+export interface MatchCandidate extends SearchResult {
+  confidence: number;
+}
+
+export interface ProviderStatus {
+  provider: string;
+  display_name: string;
+  status: "ok" | "cached" | "unavailable" | "not_configured";
+  message: string | null;
+}
+
+export interface SearchResponse {
+  query: string;
+  library: Card[];
+  discovered: SearchResult[];
+  providers: ProviderStatus[];
+}
+
+export interface CandidatesResponse {
+  candidates: MatchCandidate[];
+  providers: ProviderStatus[];
+}
+
+export interface Page<T> {
+  items: T[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export interface ProviderInfo {
+  id: string;
+  display_name: string;
+  configured: boolean;
+  attribution: string;
+  media_types: string[];
+}
+
+export interface AppSettings {
+  featured_enabled: boolean;
+  metadata_providers: ProviderInfo[];
+}
+
+export interface Ready {
+  status: "ok" | "degraded" | "failed";
+  version: string;
+  checks: { name: string; status: "ok" | "degraded" | "failed"; detail: string | null }[];
+}

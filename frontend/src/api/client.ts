@@ -1,0 +1,49 @@
+const BASE = "/api/v1";
+
+export class ApiError extends Error {
+  readonly code: string;
+  readonly status: number;
+
+  constructor(code: string, message: string, status: number) {
+    super(message);
+    this.code = code;
+    this.status = status;
+  }
+}
+
+const OFFLINE_MESSAGE = "Lantern's server cannot be reached. Check that it is running.";
+
+export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${BASE}${path}`, {
+      ...init,
+      headers: init?.body ? { "Content-Type": "application/json" } : undefined,
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    throw new ApiError("network_error", OFFLINE_MESSAGE, 0);
+  }
+
+  if (response.status === 204) return undefined as T;
+
+  const body: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const failure = (body as { error?: { code?: string; message?: string } } | null)?.error;
+    throw new ApiError(
+      failure?.code ?? "unknown_error",
+      failure?.message ?? (response.status >= 500 ? OFFLINE_MESSAGE : "The request failed."),
+      response.status,
+    );
+  }
+  return body as T;
+}
+
+export function query(params: Record<string, string | number | null | undefined>): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== null && value !== undefined && value !== "") search.set(key, String(value));
+  }
+  const text = search.toString();
+  return text ? `?${text}` : "";
+}
