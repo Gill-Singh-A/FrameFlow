@@ -24,13 +24,12 @@ Checked means implemented and covered by automated tests.
 - [x] Manual match correction with scored candidates
 - [x] Continue Watching data and display (seeded in tests; no player writes it yet)
 - [x] Loading, empty, success, and failure states
-- [ ] Verified against the live TMDB API (needs a key; tested against mocks only)
-- [ ] Filename-based matching for imports (Phase 2 needs it; scoring is done)
+- [x] Verified by hand against the live TMDB and TVmaze APIs (automated tests use mocks)
 - [ ] OMDb adapter (optional)
 
 ## Later phases: not started
 
-- [ ] Phase 2: torrent ingestion and inspection (library spike passed)
+- [ ] Phase 2: torrent ingestion, inspection, filename matching (library spike passed)
 - [ ] Phase 3: range streaming and first playback
 - [ ] Phase 4: source switching and robust playback
 - [ ] Phase 5: FFmpeg, transcoding, series experience

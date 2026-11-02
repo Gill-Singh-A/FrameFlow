@@ -22,10 +22,10 @@ Open <http://localhost:8096>. Only the host's loopback can reach the web port.
 ## Run natively
 
 Needs Python 3.13, [uv](https://docs.astral.sh/uv/), Node 26, and FFmpeg (optional
-until playback exists).
+until playback exists). Run `chmod 600 .env` to keep your key private to your account.
 
 ```bash
-cp .env.example backend/.env
+cp .env.example .env      # backend/.env also works, and overrides this one
 ./scripts/dev.sh
 ```
 
