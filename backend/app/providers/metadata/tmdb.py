@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+from statistics import median
 from typing import Any
 
 from app.core.config import Settings
@@ -17,6 +18,7 @@ from app.providers.metadata.base import (
 )
 from app.providers.metadata.normalize import (
     clean_text,
+    crew_rank,
     genre_name,
     int_or_none,
     language_code,
@@ -196,9 +198,6 @@ class TmdbProvider:
     ) -> Details:
         genres, documentary = _genres(p)
         released = parse_date(p.get("first_air_date"))
-        runtimes = [
-            r for r in p.get("episode_run_time") or [] if int_or_none(r, minimum=1, maximum=2000)
-        ]
         return Details(
             provider=self.provider_id,
             external_id=external_id,
@@ -209,10 +208,10 @@ class TmdbProvider:
             overview=clean_text(p.get("overview")),
             release_date=released,
             year=released.year if released else None,
-            runtime_seconds=runtimes[0] * 60 if runtimes else None,
+            runtime_seconds=_series_runtime(p, seasons),
             genres=genres,
             languages=_languages(p),
-            credits=_credits(p.get("credits")),
+            credits=_credits(p.get("credits"), _creators(p)),
             seasons=seasons,
             poster_ref=_image(p.get("poster_path"), "w500"),
             backdrop_ref=_image(p.get("backdrop_path"), "w1280"),
@@ -245,19 +244,39 @@ def _languages(p: dict[str, Any]) -> tuple[str, ...]:
     return tuple(dict.fromkeys([*([primary] if primary else []), *spoken]))
 
 
-def _credits(block: Any) -> tuple[Credit, ...]:
+def _series_runtime(p: dict[str, Any], seasons: tuple[SeasonData, ...]) -> int | None:
+    """Typical episode length. TMDB often leaves `episode_run_time` empty."""
+    for value in p.get("episode_run_time") or []:
+        minutes = int_or_none(value, minimum=1, maximum=2000)
+        if minutes:
+            return minutes * 60
+    known = [e.runtime_seconds for s in seasons if s.number > 0 for e in s.episodes]
+    runtimes = [seconds for seconds in known if seconds]
+    return int(median(runtimes)) if runtimes else None
+
+
+def _creators(p: dict[str, Any]) -> tuple[Credit, ...]:
+    return tuple(
+        Credit(name=name, role="crew", job="Creator")
+        for row in p.get("created_by") or []
+        if isinstance(row, dict) and (name := clean_text(row.get("name")))
+    )
+
+
+def _credits(block: Any, creators: tuple[Credit, ...] = ()) -> tuple[Credit, ...]:
     if not isinstance(block, dict):
-        return ()
+        return creators
     cast = [
         Credit(name=name, role="cast", character=clean_text(c.get("character")))
         for c in (block.get("cast") or [])[:MAX_CAST]
         if isinstance(c, dict) and (name := clean_text(c.get("name")))
     ]
-    crew = [
+    listed = [
         Credit(name=name, role="crew", job=c["job"])
         for c in block.get("crew") or []
         if isinstance(c, dict) and c.get("job") in CREW_JOBS and (name := clean_text(c.get("name")))
     ]
+    crew = sorted(dict.fromkeys((*creators, *listed)), key=lambda c: crew_rank(c.job))
     return (*cast, *crew)
 
 

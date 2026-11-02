@@ -12,6 +12,7 @@ from app.domain.enums import MediaType
 from app.providers.metadata.base import Candidate, Credit, Details, EpisodeData, SeasonData
 from app.providers.metadata.normalize import (
     clean_text,
+    crew_rank,
     genre_name,
     int_or_none,
     language_code,
@@ -160,6 +161,7 @@ def _credits(embedded: dict[str, Any]) -> tuple[Credit, ...]:
         job = clean_text(row.get("type")) if isinstance(row, dict) else None
         if name and job in {"Creator", "Developer", "Executive Producer"}:
             crew.append(Credit(name=name, role="crew", job=job))
+    crew.sort(key=lambda c: crew_rank(c.job))
     return (*cast, *crew[:10])
 
 

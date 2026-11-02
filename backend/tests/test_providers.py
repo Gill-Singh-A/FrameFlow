@@ -7,9 +7,10 @@ import pytest
 
 from app.core.config import Settings
 from app.domain.enums import MediaType
+from app.providers.metadata.base import Credit, EpisodeData, SeasonData
 from app.providers.metadata.normalize import clean_text, genre_name
 from app.providers.metadata.registry import MetadataRegistry, build_registry
-from app.providers.metadata.tmdb import TmdbProvider
+from app.providers.metadata.tmdb import TmdbProvider, _credits, _series_runtime
 from app.providers.metadata.tvmaze import TvmazeProvider
 from app.providers.resilient import ProviderError, ProviderNotFoundError
 from tests.fake_upstream import TMDB_KEY, FakeUpstream, tmdb_row
@@ -120,6 +121,43 @@ async def test_tmdb_series_seasons_and_episodes_are_ordered(tmdb: TmdbProvider) 
     assert details.media_type == MediaType.SERIES
     assert sorted(s.number for s in details.seasons) == [1, 2]
     assert [e.number for e in details.seasons[0].episodes] == [1, 2]
+
+
+def test_tmdb_series_runtime_falls_back_to_typical_episode() -> None:
+    show: dict[str, object] = {"episode_run_time": []}
+    specials = SeasonData(number=0, episodes=(EpisodeData(1, runtime_seconds=60),))
+    regular = SeasonData(
+        number=1,
+        episodes=(
+            EpisodeData(1, runtime_seconds=2700),
+            EpisodeData(2, runtime_seconds=2880),
+            EpisodeData(3),
+            EpisodeData(4, runtime_seconds=2880),
+        ),
+    )
+    assert _series_runtime({"episode_run_time": [60]}, (regular,)) == 3600
+    assert _series_runtime(show, (specials, regular)) == 2880
+    assert _series_runtime(show, ()) is None
+
+
+def test_tmdb_crew_lists_identifying_credits_first_without_duplicates() -> None:
+    people = _credits(
+        {
+            "cast": [],
+            "crew": [
+                {"name": "Producer", "job": "Executive Producer"},
+                {"name": "Maker", "job": "Creator"},
+                {"name": "Lana", "job": "Director"},
+                {"name": "Grip", "job": "Key Grip"},
+            ],
+        },
+        (Credit(name="Maker", role="crew", job="Creator"),),
+    )
+    assert [(c.name, c.job) for c in people] == [
+        ("Lana", "Director"),
+        ("Maker", "Creator"),
+        ("Producer", "Executive Producer"),
+    ]
 
 
 async def test_tmdb_invalid_id_never_reaches_the_network(

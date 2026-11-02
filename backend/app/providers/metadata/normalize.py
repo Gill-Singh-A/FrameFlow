@@ -97,6 +97,14 @@ def genre_name(name: str) -> str:
     return GENRE_ALIASES.get(name, name)
 
 
+CREW_ORDER = ("Director", "Creator", "Developer", "Writer", "Screenplay", "Executive Producer")
+
+
+def crew_rank(job: str | None) -> int:
+    """Sort key that lists the most identifying credits first."""
+    return CREW_ORDER.index(job) if job in CREW_ORDER else len(CREW_ORDER)
+
+
 def str_list(value: Any, *, limit: int = 30) -> tuple[str, ...]:
     if not isinstance(value, list):
         return ()
