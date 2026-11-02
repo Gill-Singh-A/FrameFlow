@@ -122,14 +122,13 @@ function RemoveDialog({
 function Detail({ item }: { item: MediaDetail }) {
   const [matching, setMatching] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const numberedSeasons = item.seasons.filter((s) => s.season_number > 0).length;
   const facts = [
     typeLabel(item),
     item.year,
     runtime(item.runtime_seconds),
     item.age_rating,
-    item.media_type === "series" && item.seasons.length > 0
-      ? `${item.seasons.length} season${item.seasons.length === 1 ? "" : "s"}`
-      : null,
+    numberedSeasons > 0 ? `${numberedSeasons} season${numberedSeasons === 1 ? "" : "s"}` : null,
   ].filter(Boolean);
   const originalTitle =
     item.original_title && item.original_title !== item.title ? item.original_title : null;

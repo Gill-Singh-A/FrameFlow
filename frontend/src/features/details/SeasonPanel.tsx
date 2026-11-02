@@ -6,8 +6,13 @@ import { ProgressBar } from "../../components/MediaCard";
 import { longDate, runtime } from "../../components/format";
 
 export function SeasonPanel({ seasons }: { seasons: Season[] }) {
-  const [selectedId, setSelectedId] = useState(seasons[0]?.id);
-  const season = seasons.find((s) => s.id === selectedId) ?? seasons[0];
+  // Specials (season 0) are listed last, and only open first if there is nothing else.
+  const ordered = [
+    ...seasons.filter((s) => s.season_number > 0),
+    ...seasons.filter((s) => s.season_number === 0),
+  ];
+  const [selectedId, setSelectedId] = useState(ordered[0]?.id);
+  const season = ordered.find((s) => s.id === selectedId) ?? ordered[0];
 
   if (!season) {
     return (
@@ -19,14 +24,14 @@ export function SeasonPanel({ seasons }: { seasons: Season[] }) {
     <section aria-label="Seasons and episodes">
       <div className="mb-4 flex items-center justify-between gap-4">
         <h2 className="text-2xl font-semibold">Episodes</h2>
-        {seasons.length > 1 && (
+        {ordered.length > 1 && (
           <select
             aria-label="Season"
             value={season.id}
             onChange={(event) => setSelectedId(event.target.value)}
             className="rounded-lg bg-surface px-3 py-2 text-sm ring-1 ring-line outline-none focus-visible:ring-glow"
           >
-            {seasons.map((s) => (
+            {ordered.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.season_number === 0 ? "Specials" : `Season ${s.season_number}`}
               </option>

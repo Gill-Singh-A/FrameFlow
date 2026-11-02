@@ -278,6 +278,48 @@ describe("Detail", () => {
     expect(screen.queryByText("Pilot")).not.toBeInTheDocument();
   });
 
+  it("opens the first numbered season, lists specials last, and does not count them", async () => {
+    const season = (n: number, title: string) => ({
+      id: `s${n}`,
+      season_number: n,
+      title: null,
+      overview: null,
+      air_date: null,
+      poster_url: null,
+      episodes: [
+        {
+          id: `e${n}`,
+          episode_number: 1,
+          title,
+          overview: null,
+          air_date: null,
+          runtime_seconds: null,
+          still_url: null,
+          progress: null,
+          is_watched: false,
+        },
+      ],
+    });
+    stubApi({
+      [`GET /media/${id}`]: {
+        body: detail({
+          media_type: "series",
+          seasons: [season(0, "Bonus"), season(1, "Pilot"), season(2, "Return")],
+        }),
+      },
+    });
+    renderAt(`/title/${id}`);
+    expect(await screen.findByRole("heading", { level: 3, name: "Pilot" })).toBeVisible();
+    expect(screen.queryByRole("heading", { level: 3, name: "Bonus" })).not.toBeInTheDocument();
+    const select = screen.getByRole("combobox", { name: "Season" });
+    expect(
+      within(select)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["Season 1", "Season 2", "Specials"]);
+    expect(screen.getByText("2 seasons")).toBeVisible();
+  });
+
   it("removes only after confirmation", async () => {
     const calls = stubApi({
       [`GET /media/${id}`]: { body: detail() },
