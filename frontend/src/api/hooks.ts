@@ -4,11 +4,14 @@ import type {
   AppSettings,
   CandidatesResponse,
   Card,
+  CatalogProvider,
+  CatalogSearch,
   Home,
   MediaDetail,
   Page,
   Ready,
   SearchResponse,
+  Source,
   TypeFilter,
 } from "./types";
 
@@ -140,5 +143,135 @@ export function useUpdateSettings() {
       client.setQueryData(["settings"], settings);
       return client.invalidateQueries({ queryKey: ["home"] });
     },
+  });
+}
+
+const AUTO_MATCH_WINDOW_MS = 30_000;
+
+/** Polls while the server is working on a source, since that happens in the background. */
+function sourcePollInterval(sources: Source[] | undefined): number | false {
+  const busy = sources?.some(
+    (source) =>
+      source.availability_status === "inspecting" ||
+      (source.media_id === null &&
+        Date.now() - new Date(source.created_at).getTime() < AUTO_MATCH_WINDOW_MS),
+  );
+  return busy ? 1500 : false;
+}
+
+export const useSources = (mediaId?: string) =>
+  useQuery({
+    queryKey: ["sources", mediaId ?? "all"],
+    queryFn: ({ signal }) =>
+      api<Page<Source>>(`/sources${query({ media_id: mediaId, page_size: 100 })}`, { signal }),
+    refetchInterval: (state) => sourcePollInterval(state.state.data?.items),
+  });
+
+export const useCatalogProviders = () =>
+  useQuery({
+    queryKey: ["catalog-providers"],
+    queryFn: ({ signal }) => api<CatalogProvider[]>("/sources/providers", { signal }),
+  });
+
+export const useCatalogSearch = (q: string, enabled: boolean) =>
+  useQuery({
+    queryKey: ["catalog-search", q],
+    enabled: enabled && q.length > 0,
+    queryFn: ({ signal }) => api<CatalogSearch>(`/sources/search${query({ q })}`, { signal }),
+    retry: false,
+  });
+
+export const useSourceCandidates = (id: string, q: string, enabled: boolean) =>
+  useQuery({
+    queryKey: ["source-candidates", id, q],
+    enabled,
+    queryFn: ({ signal }) =>
+      api<CandidatesResponse>(`/sources/${id}/metadata/candidates${query({ q })}`, { signal }),
+    retry: false,
+  });
+
+function useSourceInvalidation() {
+  const client = useQueryClient();
+  return () =>
+    Promise.all(
+      ["sources", "media", "home", "browse"].map((key) =>
+        client.invalidateQueries({ queryKey: [key] }),
+      ),
+    );
+}
+
+export function useImportTorrent() {
+  const invalidate = useSourceInvalidation();
+  return useMutation({
+    mutationFn: ({ file, mediaId }: { file: File; mediaId?: string }) =>
+      api<{ id: string; created: boolean }>(
+        `/sources/import/torrent${query({ rights_confirmed: "true", media_id: mediaId })}`,
+        { method: "POST", body: file },
+      ),
+    onSuccess: invalidate,
+  });
+}
+
+export function useImportMagnet() {
+  const invalidate = useSourceInvalidation();
+  return useMutation({
+    mutationFn: ({ uri, mediaId }: { uri: string; mediaId?: string }) =>
+      api<{ id: string; created: boolean }>("/sources/import/magnet", {
+        method: "POST",
+        body: JSON.stringify({ magnet_uri: uri, rights_confirmed: true, media_id: mediaId }),
+      }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useImportCatalog() {
+  const invalidate = useSourceInvalidation();
+  return useMutation({
+    mutationFn: (body: { provider_id: string; source_id: string }) =>
+      api<{ id: string; created: boolean }>("/sources/import/catalog", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useInspectSource() {
+  const invalidate = useSourceInvalidation();
+  return useMutation({
+    mutationFn: (id: string) => api<Source>(`/sources/${id}/inspect`, { method: "POST" }),
+    onSettled: invalidate,
+  });
+}
+
+export function useSelectFiles(id: string) {
+  const invalidate = useSourceInvalidation();
+  return useMutation({
+    mutationFn: (indices: number[]) =>
+      api<Source>(`/sources/${id}/select-files`, {
+        method: "POST",
+        body: JSON.stringify({ file_indices: indices }),
+      }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useAttachSource(id: string) {
+  const invalidate = useSourceInvalidation();
+  return useMutation({
+    mutationFn: (body: { provider: string; external_id: string }) =>
+      api<Source>(`/sources/${id}/attach`, { method: "POST", body: JSON.stringify(body) }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useRemoveSource() {
+  const invalidate = useSourceInvalidation();
+  return useMutation({
+    mutationFn: ({ id, deleteData }: { id: string; deleteData: boolean }) =>
+      api(`/sources/${id}${query({ delete_data: deleteData ? "true" : null })}`, {
+        method: "DELETE",
+      }),
+    onSuccess: invalidate,
   });
 }

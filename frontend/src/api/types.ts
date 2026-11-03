@@ -145,10 +145,84 @@ export interface ProviderInfo {
 export interface AppSettings {
   featured_enabled: boolean;
   metadata_providers: ProviderInfo[];
+  torrent_engine: TorrentEngineInfo;
 }
 
 export interface Ready {
   status: "ok" | "degraded" | "failed";
   version: string;
   checks: { name: string; status: "ok" | "degraded" | "failed"; detail: string | null }[];
+}
+
+export type AuthorizationState = "authorized_catalog" | "user_supplied" | "unverified" | "disabled";
+
+export type Availability =
+  "pending_metadata" | "inspecting" | "ready" | "metadata_timeout" | "rejected" | "failed";
+
+export interface SourceFile {
+  index: number;
+  path: string;
+  size_bytes: number;
+  media_kind: "video" | "subtitle";
+  season: number | null;
+  episode: number | null;
+  episode_id: string | null;
+  is_selected: boolean;
+}
+
+export interface Source {
+  id: string;
+  media_id: string | null;
+  media_title: string | null;
+  provider_id: string;
+  provider_name: string;
+  kind: "torrent_file" | "magnet" | "catalog_torrent";
+  display_name: string;
+  info_hash: string;
+  authorization_state: AuthorizationState;
+  rights_confirmation_at: string | null;
+  rights_statement: string | null;
+  rights_url: string | null;
+  availability_status: Availability;
+  status_message: string | null;
+  total_size_bytes: number | null;
+  file_count: number | null;
+  hidden_file_count: number;
+  metadata_match_confidence: number | null;
+  files: SourceFile[];
+  created_at: string;
+}
+
+export interface CatalogProvider {
+  id: string;
+  display_name: string;
+  enabled: boolean;
+  source_policy: string | null;
+}
+
+export interface CatalogResult {
+  provider_id: string;
+  provider_name: string;
+  source_id: string;
+  title: string;
+  year: number | null;
+  description: string | null;
+  rights_statement: string;
+  rights_url: string | null;
+}
+
+export interface CatalogSearch {
+  results: CatalogResult[];
+  unavailable: string[];
+}
+
+export interface TorrentEngineInfo {
+  version: string;
+  running: boolean;
+  listening: boolean;
+  listen_port: number | null;
+  active_torrents: number;
+  max_active_sessions: number;
+  dht_enabled: boolean;
+  pex_enabled: boolean;
 }

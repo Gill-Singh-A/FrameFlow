@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { useReadiness, useSettings, useUpdateSettings } from "../../api/hooks";
 import type { Ready } from "../../api/types";
+import { LinkButton } from "../../components/Button";
 import { ErrorState } from "../../components/States";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -78,6 +79,29 @@ export function SettingsPage() {
             )}
           </Section>
 
+          <Section title="Sources">
+            <p className="mb-3 text-sm text-muted">
+              Torrent files, magnet links, and open catalogs you have added.
+            </p>
+            <LinkButton to="/sources">Manage sources</LinkButton>
+          </Section>
+
+          <Section title="Torrent engine">
+            <dl className="grid grid-cols-2 gap-2 text-sm">
+              <dt className="text-muted">Status</dt>
+              <dd>
+                {data.torrent_engine.running
+                  ? `Running, ${data.torrent_engine.active_torrents} of ${data.torrent_engine.max_active_sessions} sessions in use`
+                  : "Idle. No peer connections are open."}
+              </dd>
+              <dt className="text-muted">Peer discovery</dt>
+              <dd>
+                DHT {data.torrent_engine.dht_enabled ? "on" : "off"}, peer exchange{" "}
+                {data.torrent_engine.pex_enabled ? "on" : "off"}
+              </dd>
+            </dl>
+          </Section>
+
           <Section title="Metadata providers">
             <ul className="space-y-3 text-sm">
               {data.metadata_providers.map((provider) => (
@@ -108,7 +132,7 @@ export function SettingsPage() {
 
       <Section title="Not available yet">
         <p className="text-sm text-muted">
-          Playback, torrent import, and source management are still being built. Lantern can't play
+          Playback is still being built. You can add and inspect sources, but Lantern can't play
           media yet.
         </p>
       </Section>

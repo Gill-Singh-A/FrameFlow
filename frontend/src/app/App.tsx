@@ -8,6 +8,7 @@ import { MyListPage } from "../features/library/MyListPage";
 import { NotFoundPage } from "../features/library/NotFoundPage";
 import { SearchPage } from "../features/search/SearchPage";
 import { SettingsPage } from "../features/settings/SettingsPage";
+import { SourcesPage } from "../features/sources/SourcesPage";
 import { Layout } from "./Layout";
 
 export function createQueryClient(): QueryClient {
@@ -66,6 +67,7 @@ export function AppRoutes() {
         <Route path="search" element={<SearchPage />} />
         <Route path="title/:id" element={<DetailPage />} />
         <Route path="settings" element={<SettingsPage />} />
+        <Route path="sources" element={<SourcesPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

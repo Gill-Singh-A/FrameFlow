@@ -10,6 +10,7 @@ import { Modal } from "../../components/Modal";
 import { MyListButton } from "../../components/MyListButton";
 import { ErrorState, EmptyState } from "../../components/States";
 import { languageName, longDate, runtime, typeLabel } from "../../components/format";
+import { SourcesPanel } from "../sources/SourcesPanel";
 import { MatchDialog } from "./MatchDialog";
 import { SeasonPanel } from "./SeasonPanel";
 
@@ -22,23 +23,6 @@ function DetailSkeleton() {
         <div className="skeleton mt-4 h-24 w-full rounded-lg" />
       </div>
     </div>
-  );
-}
-
-function SourcesPanel() {
-  return (
-    <section
-      aria-labelledby="sources-heading"
-      className="rounded-xl bg-surface p-5 ring-1 ring-line"
-    >
-      <h2 id="sources-heading" className="text-lg font-semibold">
-        Sources
-      </h2>
-      <p className="mt-1 text-sm text-muted">
-        No authorized source is attached to this title, so it can't be played yet. Importing your
-        own torrent or magnet link is not available yet.
-      </p>
-    </section>
   );
 }
 
@@ -201,7 +185,7 @@ function Detail({ item }: { item: MediaDetail }) {
           <p className="max-w-3xl text-lg leading-relaxed text-paper/90">{item.overview}</p>
         )}
 
-        <SourcesPanel />
+        <SourcesPanel mediaId={item.id} />
 
         {item.media_type === "series" && <SeasonPanel seasons={item.seasons} />}
 

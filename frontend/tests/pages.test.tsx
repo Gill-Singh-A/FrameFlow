@@ -174,6 +174,7 @@ describe("Search", () => {
       "GET /catalog/search": { body: searchResponse({ discovered: [result] }) },
       "POST /media": { status: 201, body: { id, created: true } },
       [`GET /media/${id}`]: { body: detail({ id, title: "Planet Earth" }) },
+      "GET /sources": { body: { items: [], total: 0, page: 1, page_size: 100 } },
     });
     renderAt("/search?q=x");
     await userEvent.click(await screen.findByRole("button", { name: /add to library/i }));
@@ -231,8 +232,10 @@ describe("Search", () => {
 describe("Detail", () => {
   const id = card().id;
 
+  const noSources = { "GET /sources": { body: { items: [], total: 0, page: 1, page_size: 100 } } };
+
   it("shows labelled metadata and states that playback is unavailable", async () => {
-    stubApi({ [`GET /media/${id}`]: { body: detail() } });
+    stubApi({ [`GET /media/${id}`]: { body: detail() }, ...noSources });
     renderAt(`/title/${id}`);
     expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Sherlock Jr.");
     expect(screen.getByText("TMDB user score")).toBeVisible();
@@ -240,7 +243,8 @@ describe("Detail", () => {
     expect(screen.getByText("Buster Keaton")).toBeVisible();
     expect(screen.getByText(/not endorsed or certified/)).toBeVisible();
     const sources = screen.getByRole("region", { name: "Sources" });
-    expect(sources).toHaveTextContent("can't be played yet");
+    expect(await within(sources).findByText(/No source is attached/)).toBeVisible();
+    expect(within(sources).getByText(/Playback isn't available yet/)).toBeVisible();
     expect(screen.queryByRole("button", { name: /play/i })).not.toBeInTheDocument();
   });
 
@@ -269,6 +273,7 @@ describe("Detail", () => {
       [`GET /media/${id}`]: {
         body: detail({ media_type: "series", seasons: [season(1, "Pilot"), season(2, "Return")] }),
       },
+      ...noSources,
     });
     renderAt(`/title/${id}`);
     expect((await screen.findAllByText("Pilot")).length).toBeGreaterThan(0);
@@ -307,6 +312,7 @@ describe("Detail", () => {
           seasons: [season(0, "Bonus"), season(1, "Pilot"), season(2, "Return")],
         }),
       },
+      ...noSources,
     });
     renderAt(`/title/${id}`);
     expect(await screen.findByRole("heading", { level: 3, name: "Pilot" })).toBeVisible();
@@ -323,6 +329,7 @@ describe("Detail", () => {
   it("removes only after confirmation", async () => {
     const calls = stubApi({
       [`GET /media/${id}`]: { body: detail() },
+      ...noSources,
       [`DELETE /media/${id}`]: { status: 204 },
       "GET /catalog/home": { body: home({ featured: null, rails: [], library_size: 0 }) },
     });
@@ -339,6 +346,7 @@ describe("Detail", () => {
   it("corrects a match through the dialog", async () => {
     const calls = stubApi({
       [`GET /media/${id}`]: { body: detail() },
+      ...noSources,
       [`GET /media/${id}/metadata/candidates`]: {
         body: {
           candidates: [
@@ -415,6 +423,16 @@ describe("Browse, My List, Settings", () => {
       "GET /settings": {
         body: {
           featured_enabled: true,
+          torrent_engine: {
+            version: "2.1.1.0",
+            running: false,
+            listening: false,
+            listen_port: null,
+            active_torrents: 0,
+            max_active_sessions: 2,
+            dht_enabled: true,
+            pex_enabled: true,
+          },
           metadata_providers: [
             {
               id: "tmdb",
@@ -426,7 +444,22 @@ describe("Browse, My List, Settings", () => {
           ],
         },
       },
-      "PATCH /settings": { body: { featured_enabled: false, metadata_providers: [] } },
+      "PATCH /settings": {
+        body: {
+          featured_enabled: false,
+          metadata_providers: [],
+          torrent_engine: {
+            version: "2.1.1.0",
+            running: false,
+            listening: false,
+            listen_port: null,
+            active_torrents: 0,
+            max_active_sessions: 2,
+            dht_enabled: true,
+            pex_enabled: true,
+          },
+        },
+      },
       "GET /health/ready": {
         body: {
           status: "ok",
@@ -439,7 +472,8 @@ describe("Browse, My List, Settings", () => {
     renderAt("/settings");
     expect(await screen.findByText("Not set up")).toBeVisible();
     expect(await screen.findByText("libtorrent 2.1.1.0")).toBeVisible();
-    expect(screen.getByText(/can't play media yet/)).toBeVisible();
+    expect(screen.getByText(/can't play\s+media yet/)).toBeVisible();
+    expect(screen.getByText(/No peer connections are open/)).toBeVisible();
     await userEvent.click(screen.getByRole("checkbox", { name: /featured title/i }));
     await waitFor(() =>
       expect(calls.find((c) => c.key === "PATCH /settings")?.body).toEqual({

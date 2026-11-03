@@ -24,7 +24,9 @@ test("first run shows an honest empty library", async ({ page }) => {
 test("search, add, and browse a movie", async ({ page }) => {
   await addFromSearch(page, "clockwork", "The Clockwork Orchard");
   await expect(page.getByText("TMDB user score")).toBeVisible();
-  await expect(page.getByRole("region", { name: "Sources" })).toContainText("can't be played yet");
+  await expect(page.getByRole("region", { name: "Sources" })).toContainText(
+    "No source is attached",
+  );
   await expect(page.getByRole("button", { name: /play/i })).toHaveCount(0);
 
   await page.getByRole("link", { name: "Movies" }).first().click();
@@ -135,7 +137,8 @@ test("removal needs confirmation", async ({ page }) => {
 test("settings report diagnostics and what isn't available", async ({ page }) => {
   await page.goto("/settings");
   await expect(page.getByText(/libtorrent 2\./)).toBeVisible();
-  await expect(page.getByText("Lantern can't play media yet.")).toBeVisible();
+  await expect(page.getByText(/can't play media yet/)).toBeVisible();
+  await expect(page.getByText(/No peer connections are open/)).toBeVisible();
   await expect(page.locator("body")).not.toContainText("e2e-key");
 });
 
