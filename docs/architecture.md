@@ -132,11 +132,35 @@ by a test or a measurement:
   file descriptor is lock-guarded, because a closed number can be reused for another
   file.
 
+## Source switching
+
+A switch is a second session at the same moment, not a change to the first. The
+old session keeps streaming while the new one fills its startup buffer, so a failed
+switch interrupts nothing. When the new session is ready, the player navigates to it,
+and leaving the old page stops the old session. The server checks that the new file
+belongs to the same title and episode, and passes along the duration the browser
+reported, so the new playhead lands at the same moment and not just the same byte.
+
+## Tracks and subtitles
+
+ffprobe runs on the cache file once the session is ready, with only the `file`
+protocol allowed, so file contents cannot make it open a URL. Its duration replaces
+the metadata estimate. Its output is read until the end of the stream: `read(n)` on a
+pipe returns what is available so far, and an early version cut the JSON short.
+
+External subtitle files are selected with the video. FFmpeg converts them with the
+input format forced and only `pipe` allowed. Format detection would otherwise let a
+"subtitle" that is really a playlist make FFmpeg fetch URLs; with the format forced,
+it parses as empty subtitles. Embedded subtitles and other audio tracks are listed,
+but serving them needs the whole file or a transcode, which is Phase 5.
+
 ## Known limitations
 
 - Metadata fetched by Inspect has been proven on the local fixture swarm only.
 - A source slower than the file's bitrate will rebuffer. Internet Archive delivered
   0.2 to 0.9 MB/s here, against about 0.5 MB/s needed for the test film.
+- Switching to another file of the same torrent is refused; it would need two
+  sessions on one torrent.
 - When a read times out, the stream ends short and the player reconnects. uvicorn
   still logs that as an ASGI error, although nothing has failed.
 - Removing an inspected magnet's cached folder relies on `delete_data`; Inspect itself

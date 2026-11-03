@@ -63,9 +63,23 @@ Checked means implemented and covered by automated tests.
 - [x] Verified: local swarm playback in Chromium, and a public-domain film from Internet
       Archive (resume mid-film from an empty cache: 59 s; seek to a new spot: 17 s)
 
+## Phase 4: Source switching and robust playback
+
+- [x] Several authorized sources per title, each with its last real playback result
+- [x] Source switching at the current moment: the new source buffers while the old one
+      plays, the player swaps when it is ready, and a failure leaves the old one playing
+- [x] A switch must map to the same title and episode; the old session is stopped after
+- [x] Continuity warning when the new source's length or frame rate differs
+- [x] Other sources offered when a session cannot start
+- [x] Stream discovery with ffprobe: video, audio languages, embedded subtitles
+- [x] External `.srt`, `.ass`, `.ssa`, `.vtt` subtitles, converted to WebVTT safely
+- [x] Subtitle selection, delay, and size in the player
+- [ ] Embedded subtitles and audio-track switching (listed; need Phase 5 conversion)
+- [ ] Switching tested on two real public swarms of the same film (tested locally and
+      in Chromium against two web-seeded torrents)
+
 ## Later phases: not started
 
-- [ ] Phase 4: source switching, subtitles and audio tracks, robust playback
 - [ ] Phase 5: FFmpeg, transcoding, series experience
 - [ ] Phase 6: hardening, backup UI, LAN authentication, release
 

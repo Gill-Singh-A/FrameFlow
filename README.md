@@ -4,9 +4,9 @@ A self-hosted, local-first streaming app with a Netflix-style interface. The pro
 codename is FrameFlow; `CLAUDE.md` is the specification.
 
 **Current state:** you can search metadata, build a library, add authorized torrent
-sources, and **play them while they download**, with seeking, pausing, and resume.
-Files the browser can play directly work. Transcoding, subtitle and audio-track
-selection, and source switching are not built yet. See
+sources, and **play them while they download**, with seeking, pausing, resume,
+switching between sources mid-film, and subtitles from the torrent. Files the
+browser can play directly work; transcoding is not built yet. See
 [implementation status](docs/implementation-status.md).
 
 Lantern is for public-domain, openly licensed, and otherwise authorized content. It
@@ -83,6 +83,14 @@ priority. Seeking jumps straight to the new position.
   it waits, and explains when nothing arrives.
 - **Stopping:** Back keeps downloaded data so you can resume quickly. The trash icon in
   the player stops and deletes this title's downloaded data.
+- **Switching sources:** the layers icon lists other sources for the same title or
+  episode, with how their last playback went. The current source keeps playing while
+  the new one buffers at the same moment, then the player swaps. If the new one fails,
+  nothing is interrupted. Different releases can start at slightly different points,
+  and the player says so when their lengths differ.
+- **Subtitles:** the captions icon lists `.srt`, `.ass`, `.ssa`, and `.vtt` files from
+  the torrent, with delay and size controls. Subtitles inside the video file and
+  choosing another audio track are listed, but need conversion (Phase 5).
 - **Statistics:** the gauge icon shows buffer, speed, peers, and file. It is off by
   default. Keys: Space or K play/pause, arrows seek and change volume, M mute,
   F full screen.

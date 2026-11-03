@@ -32,6 +32,14 @@ the video's bitrate. Open the player's statistics (the gauge icon) to see peers 
 speed. More peers, or a smaller `PLAYBACK_STARTUP_BUFFER_SECONDS`, help it start
 sooner; nothing can make it play smoothly below its bitrate.
 
+**Subtitles don't appear in the menu.** Lantern lists subtitle files that are inside
+the torrent, plus tracks inside the video file. A subtitle file must match the video:
+in an episode pack, it must name the same episode. Subtitles inside the video are
+listed but can't be shown until conversion arrives.
+
+**A switch says the new source isn't sending data.** That source has no reachable
+peers right now. You keep watching the previous source; try again later.
+
 **"This browser can't play this file's format."** The file's container or codecs are
 not supported by the browser. Try another source, or wait for transcoding (Phase 5).
 

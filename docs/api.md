@@ -40,6 +40,13 @@ Errors always use one envelope. `code` is stable; `message` is safe to display.
 | `POST /playback/sessions/{id}/seek` | Body `{"position_seconds"}`; moves the priority window |
 | `POST /playback/sessions/{id}/progress` | Body `{"position_seconds", "duration_seconds"}` |
 | `DELETE /playback/sessions/{id}?delete_data` | Stop; downloaded data stays unless asked |
+| `POST /playback/sessions/{id}/switch-source` | Body `{"source_id", "file_index", "position_seconds"}`; a new session beside this one |
+| `GET /playback/sessions/{id}/tracks` | Video, audio, and subtitle tracks |
+| `GET /playback/sessions/{id}/subtitles/{track}.vtt` | An external subtitle as WebVTT |
+
+`POST /playback/sessions` also takes an optional `position_seconds`, which overrides
+the saved position. A switch returns a separate session: swap to its stream once it
+is `ready`, then stop the old session. Stop the new one instead if it fails.
 
 Session routes need the session token, as `X-Playback-Token` or `?token=` (the
 `<video>` element cannot send headers). An unknown session and a wrong token give the
