@@ -25,6 +25,7 @@ from app.providers.metadata.registry import build_registry
 from app.services.artwork import ArtworkService
 from app.services.jobs import JobRunner
 from app.services.metadata import MetadataService
+from app.services.playback import PlaybackManager
 from app.services.sources import SourceService
 from app.torrent.engine import TorrentEngine
 from app.torrent.libtorrent_engine import EngineOptions, LibtorrentEngine
@@ -50,7 +51,7 @@ def prepare_data_dir(settings: Settings) -> None:
         (root / name).mkdir(mode=0o700, exist_ok=True)
 
 
-def build_engine(settings: Settings) -> TorrentEngine:
+def build_engine(settings: Settings, http: httpx.AsyncClient | None = None) -> TorrentEngine:
     return LibtorrentEngine(
         EngineOptions(
             listen_host=settings.torrent_listen_host,
@@ -62,14 +63,15 @@ def build_engine(settings: Settings) -> TorrentEngine:
             enable_dht=settings.torrent_enable_dht,
             enable_pex=settings.torrent_enable_pex,
             enable_lsd=settings.torrent_enable_lsd,
-        )
+        ),
+        http,
     )
 
 
 def create_app(
     settings: Settings | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
-    engine_factory: Callable[[Settings], TorrentEngine] = build_engine,
+    engine_factory: Callable[..., TorrentEngine] = build_engine,
 ) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level, json_output=settings.app_env == "production")
@@ -95,12 +97,18 @@ def create_app(
                 deadline_seconds=settings.metadata_timeout_seconds * 2,
             )
             artwork = ArtworkService(settings.artwork_dir, registry, client)
-            torrent_engine = engine_factory(settings)
+            torrent_engine = (
+                engine_factory(settings, client)
+                if engine_factory is build_engine
+                else engine_factory(settings)
+            )
             catalog = build_catalog_registry(settings, client)
             sources = SourceService(
                 settings, sessions, torrent_engine, jobs, metadata, catalog, artwork
             )
             await sources.recover()
+            playback = PlaybackManager(settings, sessions, torrent_engine, sources)
+            await playback.start()
             app.state.container = Container(
                 settings=settings,
                 engine=engine,
@@ -112,6 +120,7 @@ def create_app(
                 engine_torrent=torrent_engine,
                 catalog=catalog,
                 sources=sources,
+                playback=playback,
                 search_limiter=SlidingWindowLimiter(180, 60),
                 import_limiter=SlidingWindowLimiter(30, 60),
             )
@@ -119,6 +128,7 @@ def create_app(
             try:
                 yield
             finally:
+                await playback.shutdown()
                 await jobs.shutdown()
                 await torrent_engine.close()
                 await engine.dispose()

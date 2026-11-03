@@ -9,6 +9,7 @@ from app.api.v1.catalog import provider_statuses, result_fields
 from app.core.errors import AppError
 from app.db.models import MediaSource
 from app.domain.sources import USER_PROVIDER_ID
+from app.media.formats import format_for
 from app.providers.catalog.base import CatalogQuery
 from app.providers.resilient import ProviderError
 from app.schemas.catalog import CandidatesResponse, MatchCandidate
@@ -70,6 +71,8 @@ def to_out(container: ContainerDep, source: MediaSource) -> SourceOut:
                 episode=file.parsed_episode,
                 episode_id=file.episode_id,
                 is_selected=file.is_selected,
+                content_type=format_for(file.relative_path).content_type,
+                playability=format_for(file.relative_path).playability,
             )
             for file in source.files
         ],

@@ -10,6 +10,17 @@ class MediaType(StrEnum):
     UNKNOWN = "unknown"
 
 
+class SessionStatus(StrEnum):
+    STARTING = "starting"
+    BUFFERING = "buffering"  # filling the startup buffer
+    READY = "ready"
+    REBUFFERING = "rebuffering"  # a read is waiting on pieces after playback began
+    UNAVAILABLE = "unavailable"  # the startup buffer did not fill in time
+    ERROR = "error"
+    CLOSED = "closed"
+    INTERRUPTED = "interrupted"  # Lantern stopped while the session was open
+
+
 class JobStatus(StrEnum):
     PENDING = "pending"
     RUNNING = "running"

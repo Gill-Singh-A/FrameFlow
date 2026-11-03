@@ -14,6 +14,7 @@ from app.providers.metadata.registry import MetadataRegistry
 from app.services.artwork import ArtworkService
 from app.services.jobs import JobRunner
 from app.services.metadata import MetadataService
+from app.services.playback import PlaybackManager
 from app.services.sources import SourceService
 from app.torrent.engine import TorrentEngine
 
@@ -30,6 +31,7 @@ class Container:
     engine_torrent: TorrentEngine
     catalog: CatalogRegistry
     sources: SourceService
+    playback: PlaybackManager
     search_limiter: SlidingWindowLimiter
     import_limiter: SlidingWindowLimiter
 

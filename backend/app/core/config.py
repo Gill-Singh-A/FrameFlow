@@ -70,11 +70,17 @@ class Settings(BaseSettings):
     catalog_internet_archive_enabled: bool = False
     internet_archive_base_url: str = "https://archive.org"
 
-    # Playback: validated now, consumed from Phase 3.
+    # Playback
     playback_startup_buffer_seconds: int = Field(default=20, ge=1, le=300)
     playback_forward_buffer_seconds: int = Field(default=90, ge=5, le=1800)
     playback_backward_buffer_seconds: int = Field(default=15, ge=0, le=600)
     playback_max_cache_gib: int = Field(default=30, ge=1)
+    playback_startup_timeout_seconds: float = Field(default=120.0, gt=0, le=1800)
+    playback_read_timeout_seconds: float = Field(default=45.0, gt=0, le=300)
+    playback_session_idle_seconds: int = Field(default=600, ge=30, le=86_400)
+    playback_default_bitrate_kbps: int = Field(default=6000, ge=100, le=200_000)
+    playback_watched_threshold: float = Field(default=0.9, gt=0, le=1)
+    playback_max_range_mib: int = Field(default=8, ge=1, le=256)
     ffmpeg_path: str = "ffmpeg"
     ffprobe_path: str = "ffprobe"
 

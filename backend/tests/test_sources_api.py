@@ -69,9 +69,10 @@ class RecordingEngine:
     async def resume(self, handle: TorrentHandle) -> None:
         raise AssertionError
 
-    async def remove(self, handle: TorrentHandle, *, delete_data: bool = False) -> None:
+    async def remove(self, handle: TorrentHandle, *, delete_data: bool = False) -> bytes | None:
         self.removed.append(handle.key)
         self.active.discard(handle.key)
+        return None
 
     async def diagnostics(self) -> EngineDiagnostics:
         return EngineDiagnostics("2.1.1", False, False, None, len(self.active))

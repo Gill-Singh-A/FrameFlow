@@ -198,6 +198,34 @@ class TorrentFile(Base):
     source: Mapped[MediaSource] = relationship(back_populates="files")
 
 
+class PlaybackSession(Base):
+    """A record of one viewing. The live state is held in memory by the playback service."""
+
+    __tablename__ = "playback_sessions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"))
+    media_item_id: Mapped[str | None] = mapped_column(
+        ForeignKey("media_items.id", ondelete="SET NULL")
+    )
+    media_source_id: Mapped[str | None] = mapped_column(
+        ForeignKey("media_sources.id", ondelete="SET NULL")
+    )
+    torrent_file_id: Mapped[str | None] = mapped_column(
+        ForeignKey("torrent_files.id", ondelete="SET NULL")
+    )
+    episode_id: Mapped[str | None] = mapped_column(ForeignKey("episodes.id", ondelete="SET NULL"))
+    status: Mapped[str] = mapped_column(String(20), index=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_activity_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    current_position_seconds: Mapped[float] = mapped_column(Float, default=0.0)
+    duration_seconds: Mapped[float | None] = mapped_column(Float)
+    direct_play_or_transcode: Mapped[str] = mapped_column(String(16), default="direct")
+    transcode_profile: Mapped[str | None] = mapped_column(String(32))
+    diagnostics_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+
+
 class MyListEntry(Base):
     __tablename__ = "my_list_entries"
 

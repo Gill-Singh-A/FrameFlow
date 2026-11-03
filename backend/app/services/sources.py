@@ -372,6 +372,11 @@ class SourceService:
             media_id=media_id,
         )
 
+    def web_seed_hosts(self, provider_id: str) -> frozenset[str]:
+        """Direct HTTP fetching is for enabled catalogs only, never user torrents."""
+        provider = self.catalog.get(provider_id)
+        return provider.web_seed_hosts if provider is not None else frozenset()
+
     def effective_state(self, source: MediaSource) -> AuthorizationState:
         if source.provider_id != USER_PROVIDER_ID and self.catalog.get(source.provider_id) is None:
             return AuthorizationState.DISABLED

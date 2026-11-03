@@ -67,7 +67,12 @@ def install_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     async def _unhandled(_: Request, exc: Exception) -> JSONResponse:
-        log.error("unhandled_error", error_type=type(exc).__name__, exc_info=exc)
+        if isinstance(exc, RuntimeError) and "shorter than Content-Length" in str(exc):
+            # A media stream ended early on purpose (the session stopped, or a piece
+            # timed out). The client sees a short body and requests the rest again.
+            log.info("stream_truncated")
+        else:
+            log.error("unhandled_error", error_type=type(exc).__name__, exc_info=exc)
         return JSONResponse(
             _envelope("internal_error", "Something went wrong on the server."),
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

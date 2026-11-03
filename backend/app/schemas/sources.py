@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from app.domain.sources import AuthorizationState, Availability, SourceKind
+from app.media.formats import Playability
 
 
 class SourceFileOut(BaseModel):
@@ -17,6 +18,8 @@ class SourceFileOut(BaseModel):
     episode: int | None
     episode_id: str | None
     is_selected: bool
+    content_type: str
+    playability: Playability
 
 
 class SourceOut(BaseModel):
