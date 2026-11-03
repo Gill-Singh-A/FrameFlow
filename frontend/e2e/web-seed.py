@@ -13,6 +13,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import unquote
 
 import libtorrent as lt
 
@@ -20,6 +21,9 @@ PORT = int(os.environ.get("WEB_SEED_PORT", "9913"))
 ROOT = Path(__file__).resolve().parent / ".fixtures"
 CLIP = ROOT / "seed" / "Lantern.Test.Reel.2021.mp4"
 TORRENT = ROOT / "lantern-test-reel.torrent"
+# The same film in a second, differently laid-out torrent, with English subtitles.
+PACK_B = ROOT / "seed" / "Lantern.Test.Reel.B"
+TORRENT_B = ROOT / "lantern-test-reel-b.torrent"
 RANGE = re.compile(r"^bytes=(\d*)-(\d*)$")
 
 
@@ -42,16 +46,33 @@ def build() -> None:
     lt.set_piece_hashes(creator, str(CLIP.parent))
     TORRENT.write_bytes(lt.bencode(creator.generate()))
 
+    PACK_B.mkdir(parents=True, exist_ok=True)
+    copy = PACK_B / CLIP.name
+    if not copy.exists():
+        copy.write_bytes(CLIP.read_bytes())
+    cues = "".join(
+        f"{n}\n00:{s // 60:02d}:{s % 60:02d},000 --> 00:{(s + 4) // 60:02d}:{(s + 4) % 60:02d},000\n"
+        f"Subtitle at {s} seconds\n\n"
+        for n, s in enumerate(range(0, 90, 5), start=1)
+    )
+    (PACK_B / "Lantern.Test.Reel.2021.en.srt").write_text(cues)
+    creator = lt.create_torrent(lt.list_files(str(PACK_B)), 128 * 1024, lt.create_torrent.v1_only)
+    creator.add_url_seed(f"http://127.0.0.1:{PORT}/")
+    lt.set_piece_hashes(creator, str(PACK_B.parent))
+    TORRENT_B.write_bytes(lt.bencode(creator.generate()))
+
 
 class RangeHandler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_: object) -> None:
         return
 
     def do_GET(self) -> None:
-        if self.path.lstrip("/") != CLIP.name:
+        seed = (ROOT / "seed").resolve()
+        target = (seed / unquote(self.path.lstrip("/"))).resolve()
+        if not target.is_relative_to(seed) or not target.is_file():
             self.send_error(404)
             return
-        size = CLIP.stat().st_size
+        size = target.stat().st_size
         start, end = 0, size - 1
         match = RANGE.match(self.headers.get("Range", ""))
         if match:
@@ -64,7 +85,7 @@ class RangeHandler(http.server.BaseHTTPRequestHandler):
             self.send_response(200)
         self.send_header("Content-Length", str(end - start + 1))
         self.end_headers()
-        with CLIP.open("rb") as handle:
+        with target.open("rb") as handle:
             handle.seek(start)
             self.wfile.write(handle.read(end - start + 1))
 
