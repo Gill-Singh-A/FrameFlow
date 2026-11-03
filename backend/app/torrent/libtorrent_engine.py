@@ -358,6 +358,9 @@ class LibtorrentEngine:
             raise TorrentEngineError("unsafe_torrent_path", "The file path is not safe.")
         return path
 
+    async def local_path(self, handle: TorrentHandle, file_index: int) -> Path:
+        return await self._run(self._file_path, handle, file_index)
+
     async def open_file_reader(
         self, handle: TorrentHandle, file_index: int
     ) -> LibtorrentFileReader:

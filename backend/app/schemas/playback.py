@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -11,6 +12,8 @@ from app.media.formats import Playability
 class CreateSessionRequest(BaseModel):
     source_id: str = Field(pattern=r"^[0-9a-f-]{36}$")
     file_index: int = Field(ge=0, le=1_000_000)
+    # Start here instead of the saved position, for example when switching sources.
+    position_seconds: float | None = Field(default=None, ge=0, le=10**7)
 
 
 class BufferInfo(BaseModel):
@@ -60,3 +63,47 @@ class ProgressRequest(BaseModel):
 
 class ProgressResponse(BaseModel):
     is_watched: bool
+
+
+class SwitchRequest(BaseModel):
+    source_id: str = Field(pattern=r"^[0-9a-f-]{36}$")
+    file_index: int = Field(ge=0, le=1_000_000)
+    position_seconds: float = Field(ge=0, le=10**7)
+
+
+class VideoTrack(BaseModel):
+    codec: str
+    width: int | None
+    height: int | None
+    frame_rate: float | None
+
+
+class AudioTrack(BaseModel):
+    index: int
+    codec: str
+    language: str | None
+    title: str | None
+    channels: int | None
+    default: bool
+
+
+class SubtitleTrack(BaseModel):
+    id: str
+    kind: Literal["external", "embedded"]
+    language: str | None
+    label: str
+    available: bool
+    url: str | None
+    reason: str | None
+
+
+class TracksOut(BaseModel):
+    """What the file contains. Audio switching and embedded subtitles need Phase 5."""
+
+    probe: Literal["pending", "running", "ready", "failed"]
+    duration_seconds: float | None
+    container: str | None
+    video: VideoTrack | None
+    audio: list[AudioTrack]
+    audio_switching: Literal["single", "needs_transcode"]
+    subtitles: list[SubtitleTrack]

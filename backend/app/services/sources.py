@@ -21,7 +21,7 @@ from sqlalchemy.orm import selectinload
 from app.core.config import Settings
 from app.core.errors import AppError, NotFoundError
 from app.core.logging import get_logger
-from app.db.models import Episode, MediaItem, MediaSource, Season, TorrentFile
+from app.db.models import Episode, MediaItem, MediaSource, PlaybackSession, Season, TorrentFile
 from app.domain.enums import JobKind, MediaType
 from app.domain.filenames import ParsedName, parse_release_path
 from app.domain.matching import MatchQuery, is_auto_accept
@@ -371,6 +371,22 @@ class SourceService:
             rights_url=candidate.rights_url,
             media_id=media_id,
         )
+
+    async def last_playback(self, source_ids: list[str]) -> dict[str, PlaybackSession]:
+        """The most recent playback session of each source, for its health summary."""
+        if not source_ids:
+            return {}
+        async with self.sessions() as session:
+            rows = await session.scalars(
+                select(PlaybackSession)
+                .where(PlaybackSession.media_source_id.in_(source_ids))
+                .order_by(PlaybackSession.started_at.desc())
+            )
+            latest: dict[str, PlaybackSession] = {}
+            for row in rows:
+                if row.media_source_id and row.media_source_id not in latest:
+                    latest[row.media_source_id] = row
+            return latest
 
     def web_seed_hosts(self, provider_id: str) -> frozenset[str]:
         """Direct HTTP fetching is for enabled catalogs only, never user torrents."""

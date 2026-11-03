@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Annotated
 
 from fastapi import APIRouter, Path, Query, Request, Response, status
@@ -7,7 +8,7 @@ from fastapi import APIRouter, Path, Query, Request, Response, status
 from app.api.deps import ContainerDep, PageParam, PageSizeParam
 from app.api.v1.catalog import provider_statuses, result_fields
 from app.core.errors import AppError
-from app.db.models import MediaSource
+from app.db.models import MediaSource, PlaybackSession
 from app.domain.sources import USER_PROVIDER_ID
 from app.media.formats import format_for
 from app.providers.catalog.base import CatalogQuery
@@ -24,6 +25,7 @@ from app.schemas.sources import (
     MagnetImportRequest,
     SelectFilesRequest,
     SourceFileOut,
+    SourceHealth,
     SourceOut,
 )
 
@@ -40,7 +42,35 @@ def provider_name(container: ContainerDep, provider_id: str) -> str:
     return container.catalog.known.get(provider_id, provider_id)
 
 
-def to_out(container: ContainerDep, source: MediaSource) -> SourceOut:
+def _health(
+    container: ContainerDep, source: MediaSource, last: PlaybackSession | None
+) -> SourceHealth:
+    diagnostics = last.diagnostics_json if last else {}
+    rate = diagnostics.get("download_rate")
+    peers = diagnostics.get("peers")
+    message = diagnostics.get("message")
+    return SourceHealth(
+        active=container.engine_torrent.is_active(source.id),
+        last_status=last.status if last else None,
+        last_played_at=last.last_activity_at if last else None,
+        download_rate=rate if isinstance(rate, int) else None,
+        peers=peers if isinstance(peers, int) else None,
+        message=message if isinstance(message, str) else None,
+    )
+
+
+async def outs(container: ContainerDep, sources: Sequence[MediaSource]) -> list[SourceOut]:
+    last = await container.sources.last_playback([s.id for s in sources])
+    return [to_out(container, s, last.get(s.id)) for s in sources]
+
+
+async def out(container: ContainerDep, source: MediaSource) -> SourceOut:
+    return (await outs(container, [source]))[0]
+
+
+def to_out(
+    container: ContainerDep, source: MediaSource, last: PlaybackSession | None = None
+) -> SourceOut:
     return SourceOut(
         id=source.id,
         media_id=source.media_item_id,
@@ -61,6 +91,7 @@ def to_out(container: ContainerDep, source: MediaSource) -> SourceOut:
         file_count=source.file_count,
         hidden_file_count=source.hidden_file_count,
         metadata_match_confidence=source.metadata_match_confidence,
+        health=_health(container, source, last),
         files=[
             SourceFileOut(
                 index=file.torrent_file_index,
@@ -149,9 +180,7 @@ async def list_sources(
     rows, total = await container.sources.list_sources(
         page=page, page_size=page_size, media_id=media_id
     )
-    return Page(
-        items=[to_out(container, row) for row in rows], total=total, page=page, page_size=page_size
-    )
+    return Page(items=await outs(container, rows), total=total, page=page, page_size=page_size)
 
 
 def _import_status(response: Response, created: bool) -> None:
@@ -211,14 +240,14 @@ async def import_catalog(
 
 @router.get("/{source_id}")
 async def get_source(container: ContainerDep, source_id: SourceId) -> SourceOut:
-    return to_out(container, await container.sources.get(source_id))
+    return await out(container, await container.sources.get(source_id))
 
 
 @router.post("/{source_id}/inspect", status_code=status.HTTP_202_ACCEPTED)
 async def inspect(container: ContainerDep, source_id: SourceId) -> SourceOut:
     """Fetches metadata from the swarm for a magnet. It never downloads media."""
     await container.sources.start_inspection(source_id)
-    return to_out(container, await container.sources.get(source_id))
+    return await out(container, await container.sources.get(source_id))
 
 
 @router.post("/{source_id}/select-files")
@@ -226,7 +255,7 @@ async def select_files(
     container: ContainerDep, source_id: SourceId, body: SelectFilesRequest
 ) -> SourceOut:
     await container.sources.select_files(source_id, body.file_indices)
-    return to_out(container, await container.sources.get(source_id))
+    return await out(container, await container.sources.get(source_id))
 
 
 @router.get("/{source_id}/metadata/candidates")
@@ -255,7 +284,7 @@ async def attach(container: ContainerDep, source_id: SourceId, body: AttachReque
         await container.sources.attach_from_provider(source_id, body.provider, body.external_id)
     else:
         raise AppError("invalid_attach", "Choose a title to attach.", 422)
-    return to_out(container, await container.sources.get(source_id))
+    return await out(container, await container.sources.get(source_id))
 
 
 @router.delete("/{source_id}", status_code=status.HTTP_204_NO_CONTENT)

@@ -138,6 +138,13 @@ class TorrentEngine(Protocol):
 
     async def clear_deadlines(self, handle: TorrentHandle) -> None: ...
 
+    async def local_path(self, handle: TorrentHandle, file_index: int) -> Path:
+        """The verified cache path of a file, for trusted local tools such as ffprobe.
+
+        It is never returned to an API client.
+        """
+        ...
+
     async def available_bytes(
         self, handle: TorrentHandle, file_index: int, offset: int, limit: int
     ) -> int: ...

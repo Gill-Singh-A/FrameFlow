@@ -115,3 +115,18 @@ def build_single_file(directory: Path, file: Path, piece_size: int = PIECE_SIZE)
     lt.set_piece_hashes(creator, str(directory))
     torrent = lt.bencode(creator.generate())
     return Fixture(directory, torrent, str(lt.torrent_info(torrent).info_hashes().v1))
+
+
+def build_pack(root: Path, files: dict[str, bytes], piece_size: int = PIECE_SIZE) -> Fixture:
+    """A multi-file torrent of the given relative paths under `root`."""
+    name = next(iter(files)).split("/", 1)[0]
+    for relative, data in files.items():
+        target = root / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+    creator = lt.create_torrent(
+        lt.list_files(str(root / name)), piece_size, lt.create_torrent.v1_only
+    )
+    lt.set_piece_hashes(creator, str(root))
+    torrent = lt.bencode(creator.generate())
+    return Fixture(root, torrent, str(lt.torrent_info(torrent).info_hashes().v1))

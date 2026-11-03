@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from dataclasses import asdict
 from typing import Annotated
 
 from fastapi import APIRouter, Header, Path, Query, Request, status
@@ -13,6 +14,7 @@ from app.core.errors import AppError
 from app.core.logging import get_logger
 from app.media.ranges import ByteRange, UnsatisfiableRange, clamp, parse_range
 from app.schemas.playback import (
+    AudioTrack,
     BufferInfo,
     CreateSessionRequest,
     NetworkInfo,
@@ -20,6 +22,10 @@ from app.schemas.playback import (
     ProgressResponse,
     SeekRequest,
     SessionOut,
+    SubtitleTrack,
+    SwitchRequest,
+    TracksOut,
+    VideoTrack,
 )
 from app.services.playback import LiveSession, PlaybackManager
 from app.torrent.engine import ReadTimeoutError, TorrentEngineError
@@ -80,8 +86,97 @@ def to_out(manager: PlaybackManager, live: LiveSession) -> SessionOut:
 
 @router.post("/sessions", status_code=status.HTTP_201_CREATED)
 async def create_session(container: ContainerDep, body: CreateSessionRequest) -> SessionOut:
-    live = await container.playback.create(body.source_id, body.file_index)
+    live = await container.playback.create(
+        body.source_id, body.file_index, position_seconds=body.position_seconds
+    )
     return to_out(container.playback, live)
+
+
+@router.post("/sessions/{session_id}/switch-source", status_code=status.HTTP_201_CREATED)
+async def switch_source(
+    container: ContainerDep,
+    session_id: SessionId,
+    body: SwitchRequest,
+    token: TokenQuery = None,
+    header: TokenHeader = None,
+) -> SessionOut:
+    """Opens another source at a position, as a new session beside the current one.
+
+    The current session keeps playing. Swap to the new stream when it is ready, then
+    stop the old session; if the new one fails, stop it and keep watching.
+    """
+    live = _live(container, session_id, _token(token, header))
+    replacement = await container.playback.switch(
+        live, body.source_id, body.file_index, body.position_seconds
+    )
+    return to_out(container.playback, replacement)
+
+
+@router.get("/sessions/{session_id}/tracks")
+async def tracks(
+    container: ContainerDep,
+    session_id: SessionId,
+    token: TokenQuery = None,
+    header: TokenHeader = None,
+) -> TracksOut:
+    live = _live(container, session_id, _token(token, header))
+    info = live.info
+    base = f"/api/v1/playback/sessions/{live.id}/subtitles"
+    subtitles = [
+        SubtitleTrack(
+            id=s.id,
+            kind="external",
+            language=s.language,
+            label=s.label,
+            available=True,
+            url=f"{base}/{s.id}.vtt?token={live.token}",
+            reason=None,
+        )
+        for s in live.subtitles
+    ]
+    if info:
+        subtitles.extend(
+            SubtitleTrack(
+                id=f"embedded-{s.index}",
+                kind="embedded",
+                language=s.language,
+                label=s.title or s.language or f"Track {s.index}",
+                available=False,
+                url=None,
+                reason="Subtitles inside the video file need conversion, which isn't available yet."
+                if s.text_based
+                else "Image-based subtitles can't be shown in the browser yet.",
+            )
+            for s in info.subtitles
+        )
+    return TracksOut(
+        probe=live.probe_state,
+        duration_seconds=info.duration if info else None,
+        container=info.container if info else None,
+        video=VideoTrack(**asdict(info.video)) if info and info.video else None,
+        audio=[AudioTrack(**asdict(a)) for a in info.audio] if info else [],
+        audio_switching="needs_transcode" if info and len(info.audio) > 1 else "single",
+        subtitles=subtitles,
+    )
+
+
+@router.get(
+    "/sessions/{session_id}/subtitles/{subtitle_id}.vtt",
+    response_class=Response,
+    responses={200: {"content": {"text/vtt": {}}}},
+)
+async def subtitle(
+    container: ContainerDep,
+    session_id: SessionId,
+    subtitle_id: Annotated[str, Path(pattern=r"^[0-9a-f]{12}$")],
+    token: TokenQuery = None,
+    header: TokenHeader = None,
+) -> Response:
+    live = _live(container, session_id, _token(token, header))
+    text = await container.playback.subtitle_vtt(live, subtitle_id)
+    return Response(
+        text, media_type="text/vtt; charset=utf-8", headers={"Cache-Control": "no-store"}
+    )
 
 
 @router.get("/sessions/{session_id}")

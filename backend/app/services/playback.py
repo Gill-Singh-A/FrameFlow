@@ -19,6 +19,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
+from typing import Literal
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -31,6 +32,14 @@ from app.domain.enums import SessionStatus
 from app.domain.sources import Availability, ensure_startable
 from app.media.formats import Format, Playability, format_for
 from app.media.mp4 import HEADER_PROBE_BYTES, IndexLocation, locate_index
+from app.media.probe import MediaInfo, ProbeError, probe_file
+from app.media.subtitles import (
+    MAX_SUBTITLE_BYTES,
+    ExternalSubtitle,
+    SubtitleError,
+    match_subtitles,
+    to_webvtt,
+)
 from app.services import progress as progress_service
 from app.services.sources import SourceService, _write_private
 from app.torrent.engine import (
@@ -43,6 +52,8 @@ from app.torrent.engine import (
 from app.torrent.pieces import FileGeometry, playback_window
 
 log = get_logger(__name__)
+
+ProbeState = Literal["pending", "running", "ready", "failed"]
 
 MONITOR_SECONDS = 0.5
 SWEEP_SECONDS = 30.0
@@ -97,6 +108,11 @@ class LiveSession:
     closing: bool = False
     network: NetworkStats = field(default_factory=NetworkStats)
     monitor: asyncio.Task[None] | None = None
+    subtitles: tuple[ExternalSubtitle, ...] = ()
+    info: MediaInfo | None = None
+    probe_state: ProbeState = "pending"
+    duration_from_browser: bool = False
+    vtt: dict[str, str] = field(default_factory=dict)
 
     @property
     def handle(self) -> TorrentHandle:
@@ -133,6 +149,7 @@ class PlaybackManager:
         self.sources = sources
         self.live: dict[str, LiveSession] = {}
         self._lock = asyncio.Lock()
+        self._probes: set[asyncio.Task[None]] = set()
         self._sweeper: asyncio.Task[None] | None = None
 
     # Sizes derived from configured seconds and the current bitrate estimate.
@@ -191,6 +208,8 @@ class PlaybackManager:
     async def shutdown(self) -> None:
         if self._sweeper:
             self._sweeper.cancel()
+        for task in self._probes:
+            task.cancel()
         for live in list(self.live.values()):
             await self.close(live, delete_data=False)
 
@@ -213,7 +232,13 @@ class PlaybackManager:
                 return float(item.runtime_seconds)
         return None
 
-    async def create(self, source_id: str, file_index: int) -> LiveSession:
+    async def create(
+        self,
+        source_id: str,
+        file_index: int,
+        position_seconds: float | None = None,
+        duration_hint: float | None = None,
+    ) -> LiveSession:
         source = await self.sources.get(source_id)
         ensure_startable(self.sources.effective_state(source))
         if source.availability_status != Availability.READY:
@@ -240,8 +265,23 @@ class PlaybackManager:
                     "Too many videos are playing. Stop one and try again.",
                     409,
                 )
+            subtitles = match_subtitles(
+                file.relative_path,
+                [
+                    (f.torrent_file_index, f.relative_path)
+                    for f in source.files
+                    if f.media_kind == "subtitle"
+                ],
+            )
             live = await self._open(
-                source_id, source.display_name, source.media_item_id, file, source.provider_id
+                source_id,
+                source.display_name,
+                source.media_item_id,
+                file,
+                source.provider_id,
+                subtitles,
+                position_seconds,
+                duration_hint,
             )
             self.live[live.id] = live
         await self._persist_new(live)
@@ -256,6 +296,9 @@ class PlaybackManager:
         media_id: str,
         file: TorrentFile,
         provider_id: str,
+        subtitles: list[ExternalSubtitle],
+        position_seconds: float | None,
+        duration_hint: float | None,
     ) -> LiveSession:
         torrent_path = self.sources._torrent_path(source_id)
         resume_path = self._resume_path(source_id)
@@ -283,7 +326,10 @@ class PlaybackManager:
                     web_seed_hosts=self.sources.web_seed_hosts(provider_id),
                 )
             )
-            await self.engine.select_files(handle, [file.torrent_file_index])
+            # The video plus its subtitle files, which are small: nothing else.
+            await self.engine.select_files(
+                handle, [file.torrent_file_index, *(s.file_index for s in subtitles)]
+            )
             geometry = await self.engine.file_geometry(handle, file.torrent_file_index)
             reader = await self.engine.open_file_reader(handle, file.torrent_file_index)
         except TorrentEngineError as exc:
@@ -292,10 +338,16 @@ class PlaybackManager:
             status = 409 if exc.code == "torrent_sessions_full" else 503
             raise AppError(exc.code, exc.message, status) from exc
 
-        duration = await self._estimate_duration(media_id, file.episode_id)
+        # A switch knows the real duration already; otherwise estimate from metadata.
+        duration = duration_hint or await self._estimate_duration(media_id, file.episode_id)
         byte_rate = self.initial_byte_rate(geometry.size, duration)
-        async with self.sessions() as session:
-            resume_at = await progress_service.resume_position(session, media_id, file.episode_id)
+        if position_seconds is not None:
+            resume_at: float | None = position_seconds  # a source switch keeps its place
+        else:
+            async with self.sessions() as session:
+                resume_at = await progress_service.resume_position(
+                    session, media_id, file.episode_id
+                )
         live = LiveSession(
             id=str(uuid.uuid4()),
             token=secrets.token_urlsafe(32),
@@ -314,6 +366,7 @@ class PlaybackManager:
             resume_position=resume_at,
             started_at=datetime.now(UTC),
             status=SessionStatus.BUFFERING,
+            subtitles=tuple(subtitles),
         )
         live.streams_idle.set()
         live.playhead = min(int((resume_at or 0) * live.byte_rate), max(geometry.size - 1, 0))
@@ -409,6 +462,11 @@ class PlaybackManager:
             live.handle, live.file_index, live.playhead, self.forward_bytes(live)
         )
         starting = live.status in {SessionStatus.BUFFERING, SessionStatus.UNAVAILABLE}
+        if live.status == SessionStatus.READY and live.probe_state == "pending":
+            live.probe_state = "running"
+            task = asyncio.create_task(self._probe(live))
+            self._probes.add(task)
+            task.add_done_callback(self._probes.discard)
         if starting:
             if await self._startup_ready(live):
                 await self._transition(live, SessionStatus.READY)
@@ -422,6 +480,76 @@ class PlaybackManager:
             await self._transition(live, SessionStatus.READY)
         if time.monotonic() - live.persisted_activity > ACTIVITY_PERSIST_SECONDS:
             await self._persist(live)
+
+    async def _probe(self, live: LiveSession) -> None:
+        """Discovers streams once the header (and any MP4 index) is on disk."""
+        try:
+            path = await self.engine.local_path(live.handle, live.file_index)
+            info = await probe_file(self.settings.ffprobe_path, str(path))
+        except (ProbeError, TorrentEngineError):
+            live.probe_state = "failed"
+            log.info("playback_probe_failed", session_id=live.id)
+            return
+        live.info = info
+        live.probe_state = "ready"
+        if info.duration and not live.duration_from_browser:
+            live.duration = info.duration
+            live.byte_rate = max(live.size / info.duration, 1.0)
+
+    async def subtitle_vtt(self, live: LiveSession, subtitle_id: str) -> str:
+        subtitle = next((s for s in live.subtitles if s.id == subtitle_id), None)
+        if subtitle is None:
+            raise NotFoundError("subtitle_not_found", "That subtitle track does not exist.")
+        if subtitle_id in live.vtt:
+            return live.vtt[subtitle_id]
+        try:
+            reader = await self.engine.open_file_reader(live.handle, subtitle.file_index)
+            try:
+                if reader.size > MAX_SUBTITLE_BYTES:
+                    raise SubtitleError("The subtitle file is too large.")
+                data = await reader.read(
+                    0, reader.size, self.settings.playback_read_timeout_seconds
+                )
+            finally:
+                await reader.close()
+            text = await to_webvtt(self.settings.ffmpeg_path, data, subtitle.format)
+        except SubtitleError as exc:
+            raise AppError("subtitle_unreadable", str(exc), 422) from exc
+        except TorrentEngineError as exc:
+            raise AppError("subtitle_unavailable", exc.message, 503) from exc
+        live.vtt[subtitle_id] = text
+        return text
+
+    async def switch(
+        self, live: LiveSession, source_id: str, file_index: int, position_seconds: float
+    ) -> LiveSession:
+        """Opens another source at the same moment. The current one keeps playing.
+
+        The player swaps to the new stream once it is ready, then stops the old session,
+        so a failed switch never interrupts what was already playing.
+        """
+        if source_id == live.source_id and file_index == live.file_index:
+            raise AppError("switch_same_source", "That source is already playing.", 409)
+        if source_id == live.source_id:
+            raise AppError(
+                "switch_same_torrent",
+                "Switching to another file of the same torrent is not supported.",
+                409,
+            )
+        source = await self.sources.get(source_id)
+        file = next((f for f in source.files if f.torrent_file_index == file_index), None)
+        if source.media_item_id != live.media_id or file is None:
+            raise AppError("switch_mismatch", "That source is for a different title.", 422)
+        if file.episode_id != live.episode_id:
+            raise AppError("switch_mismatch", "That file is a different episode.", 422)
+        # The same title runs about as long in any source, so the duration the browser
+        # reported carries over and places the new playhead accurately.
+        return await self.create(
+            source_id,
+            file_index,
+            position_seconds=position_seconds,
+            duration_hint=live.duration if live.duration_from_browser or live.info else None,
+        )
 
     @staticmethod
     def _why_slow(live: LiveSession) -> str:
@@ -465,6 +593,7 @@ class PlaybackManager:
     ) -> bool:
         if duration and duration > 0:
             # The browser knows the real duration, which beats any metadata estimate.
+            live.duration_from_browser = True
             live.duration = duration
             live.byte_rate = max(live.size / duration, 1.0)
         live.playhead = min(int(position * live.byte_rate), max(live.size - 1, 0))
@@ -558,6 +687,7 @@ class PlaybackManager:
                 "download_rate": live.network.download_rate,
                 "buffered_bytes": live.buffered_bytes,
                 "message": live.message,
+                "source_id": live.source_id,
             },
         }
         if ended:

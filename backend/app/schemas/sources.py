@@ -22,6 +22,17 @@ class SourceFileOut(BaseModel):
     playability: Playability
 
 
+class SourceHealth(BaseModel):
+    """What the last real playback of this source saw. It is not a prediction."""
+
+    active: bool
+    last_status: str | None
+    last_played_at: datetime | None
+    download_rate: int | None
+    peers: int | None
+    message: str | None
+
+
 class SourceOut(BaseModel):
     """Everything known about a source. Tracker URLs and local paths are never included."""
 
@@ -44,6 +55,7 @@ class SourceOut(BaseModel):
     file_count: int | None
     hidden_file_count: int
     metadata_match_confidence: float | None
+    health: SourceHealth
     files: list[SourceFileOut]
     created_at: datetime
 

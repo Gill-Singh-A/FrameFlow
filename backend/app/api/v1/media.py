@@ -6,7 +6,7 @@ from fastapi import APIRouter, Path, Query, Response, status
 
 from app.api.deps import ContainerDep, PageParam, PageSizeParam, SessionDep
 from app.api.v1.catalog import provider_statuses, result_fields
-from app.api.v1.sources import to_out
+from app.api.v1.sources import outs
 from app.db.models import MediaItem, PlaybackProgress
 from app.domain.enums import MediaType
 from app.domain.matching import MatchQuery
@@ -87,7 +87,7 @@ async def _detail(
         age_rating=item.age_rating,
         rating=rating,
         seasons=seasons,
-        sources=[to_out(container, source) for source in sources],
+        sources=await outs(container, sources),
         metadata=MetadataMatch(
             provider=item.metadata_provider,
             external_id=item.metadata_external_id,
