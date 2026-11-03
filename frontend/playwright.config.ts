@@ -13,12 +13,31 @@ export default defineConfig({
     trace: "retain-on-failure",
     launchOptions: { executablePath },
   },
+  // The specs share one backend. The first-run checks need an empty library, so they
+  // run before anything adds titles.
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"] }, testIgnore: /responsive/ },
-    { name: "mobile", use: { ...devices["Pixel 7"] }, testMatch: /responsive/ },
+    { name: "first-run", use: { ...devices["Desktop Chrome"] }, testMatch: /smoke/ },
+    {
+      name: "desktop",
+      use: { ...devices["Desktop Chrome"] },
+      testIgnore: /smoke|responsive/,
+      dependencies: ["first-run"],
+    },
+    {
+      name: "mobile",
+      use: { ...devices["Pixel 7"] },
+      testMatch: /responsive/,
+      dependencies: ["desktop"],
+    },
   ],
   webServer: [
     { command: "node e2e/stub-providers.mjs", port: 9911, reuseExistingServer: false },
+    {
+      command: "cd ../backend && uv run python ../frontend/e2e/web-seed.py",
+      port: 9913,
+      reuseExistingServer: false,
+      timeout: 120_000,
+    },
     {
       command: "bash e2e/start-backend.sh",
       url: "http://localhost:8299/api/v1/health/live",

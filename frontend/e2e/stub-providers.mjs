@@ -66,6 +66,7 @@ const CATALOG = [
   row(1, "The Clockwork Orchard", "movie", 1998, 18),
   row(2, "Emberfall", "tv", 2015, 18),
   row(3, "Deep Currents", "movie", 2019, 99),
+  row(4, "Lantern Test Reel", "movie", 2021, 18),
 ];
 
 function movie(entry) {
@@ -73,7 +74,7 @@ function movie(entry) {
   return {
     ...entry,
     original_title: entry.title,
-    runtime: 104,
+    runtime: entry.id === 4 ? 2 : 104,
     genres: [{ id: entry.genre_ids[0], name: documentary ? "Documentary" : "Drama" }],
     spoken_languages: [{ iso_639_1: "en" }],
     vote_average: 7.6,

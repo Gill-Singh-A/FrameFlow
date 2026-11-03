@@ -137,7 +137,7 @@ test("removal needs confirmation", async ({ page }) => {
 test("settings report diagnostics and what isn't available", async ({ page }) => {
   await page.goto("/settings");
   await expect(page.getByText(/libtorrent 2\./)).toBeVisible();
-  await expect(page.getByText(/can't play media yet/)).toBeVisible();
+  await expect(page.getByText(/Converting unsupported formats/)).toBeVisible();
   await expect(page.getByText(/No peer connections are open/)).toBeVisible();
   await expect(page.locator("body")).not.toContainText("e2e-key");
 });
