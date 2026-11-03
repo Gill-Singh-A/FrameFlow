@@ -27,6 +27,14 @@ time. A magnet needs at least one reachable peer that has the metadata, so try a
 later, raise `TORRENT_METADATA_TIMEOUT_SECONDS`, or import the `.torrent` file, which
 needs no peers at all.
 
+**A video takes a long time to start, or keeps buffering.** The swarm is slower than
+the video's bitrate. Open the player's statistics (the gauge icon) to see peers and
+speed. More peers, or a smaller `PLAYBACK_STARTUP_BUFFER_SECONDS`, help it start
+sooner; nothing can make it play smoothly below its bitrate.
+
+**"This browser can't play this file's format."** The file's container or codecs are
+not supported by the browser. Try another source, or wait for transcoding (Phase 5).
+
 **A torrent is refused as unsafe.** Its manifest has a path that could escape the
 storage folder, such as `..`, an absolute path, a device name, or a symbolic link.
 Lantern rejects the whole torrent rather than repairing it.

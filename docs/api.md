@@ -34,5 +34,15 @@ Errors always use one envelope. `code` is stable; `message` is safe to display.
 | `POST /sources/{id}/select-files` | Body `{"file_indices": [...]}` |
 | `GET /sources/{id}/metadata/candidates?q` | Scored title candidates |
 | `POST /sources/{id}/attach` | Link to a title by `media_id` or provider and ID |
+| `POST /playback/sessions` | Body `{"source_id", "file_index"}`; returns `token` and `stream_url` |
+| `GET /playback/sessions/{id}` | Status, buffer, and network diagnostics |
+| `GET`, `HEAD /playback/sessions/{id}/stream` | Byte-range media stream |
+| `POST /playback/sessions/{id}/seek` | Body `{"position_seconds"}`; moves the priority window |
+| `POST /playback/sessions/{id}/progress` | Body `{"position_seconds", "duration_seconds"}` |
+| `DELETE /playback/sessions/{id}?delete_data` | Stop; downloaded data stays unless asked |
+
+Session routes need the session token, as `X-Playback-Token` or `?token=` (the
+`<video>` element cannot send headers). An unknown session and a wrong token give the
+same 404, so session IDs cannot be probed.
 
 `q` also accepts external IDs: `tmdb:movie/603`, `tmdb:tv/1399`, `tvmaze:82`.

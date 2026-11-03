@@ -90,9 +90,55 @@ over the runner-up, so two films sharing a title are left for the user.
 **The manifest is a table, not JSON.** `TorrentFile` replaces the specification's
 `file_manifest_json`. Only video and subtitle files get rows; others are only counted.
 
+## Streaming
+
+A playback session owns one torrent. The browser asks for byte ranges, and each read
+waits only for the pieces it covers, giving them deadlines. A monitor loop keeps the
+pieces around the playhead urgent and reports buffer health. The tiers, highest
+first, are: pieces a read is waiting on and an MP4's trailing index (7); the next
+startup-buffer span and the container header (6); the rest of the forward window and
+a short rewind margin (5); the rest of the file (1).
+
+Several of these rules came from failures seen against real swarms, so each is pinned
+by a test or a measurement:
+
+- **The rest of the file is always wanted at priority 1.** When nothing is wanted,
+  libtorrent calls the torrent finished and drops its seeds as redundant. When the
+  playhead later wanted more, the seed was still in the peer list but no longer a
+  connection candidate, so playback stalled for good. Keeping redundant connections
+  instead stops Internet Archive's redirecting web seeds from delivering anything.
+- **No sequential mode.** With HTTP web seeds it overrides piece priorities, so an
+  index at the end of an MP4 never arrived while the start downloaded in order.
+- **Web-seed requests are capped at 512 KiB.** At the 16 MiB default, libtorrent's
+  web-seed client fetched arbitrary runs regardless of priority.
+- **Direct piece fetching for catalogs.** libtorrent's web-seed client also never
+  completed a piece that spans a file boundary on Internet Archive, even though the
+  same bytes, fetched over HTTP, matched the piece hash. For allow-listed catalogs,
+  `torrent/webseed.py` fetches urgent pieces itself, checks the SHA-1, and hands them
+  to libtorrent with `add_piece()`, which checks again. Requests and redirects must
+  stay on the catalog's hosts. User-supplied torrents never use this path, because
+  their web-seed URLs are untrusted.
+- **The MP4 index is located, not guessed.** Many files keep `moov` after the media.
+  The top-level box headers in the first 64 KiB give its exact range, which becomes
+  top priority, and startup waits for it. A fast-start file needs nothing extra.
+- **Reads from disk only after verification.** A file needs a non-zero priority before
+  its bytes are read: with priority 0, libtorrent keeps pieces in a hidden part file,
+  and `have_piece()` is true while the file itself does not exist.
+- **Bitrate is sanity-checked.** Buffers are sized from size and duration. A metadata
+  runtime can describe another cut, and an implausible rate would shrink the windows
+  to a couple of pieces, so it is ignored until the browser reports the real duration.
+- **Closing waits for readers.** The reader is closed first, which fails any read still
+  waiting on a piece, and data is removed only after every stream has finished. The
+  file descriptor is lock-guarded, because a closed number can be reused for another
+  file.
+
 ## Known limitations
 
 - Metadata fetched by Inspect has been proven on the local fixture swarm only.
+- A source slower than the file's bitrate will rebuffer. Internet Archive delivered
+  0.2 to 0.9 MB/s here, against about 0.5 MB/s needed for the test film.
+- When a read times out, the stream ends short and the player reconnects. uvicorn
+  still logs that as an ASGI error, although nothing has failed.
 - Removing an inspected magnet's cached folder relies on `delete_data`; Inspect itself
   writes no payload.
 

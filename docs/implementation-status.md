@@ -44,14 +44,30 @@ Checked means implemented and covered by automated tests.
 - [x] Remove source, with cached data deleted only on request
 - [x] Real local swarm tests: inspection and selected-file download
 - [ ] Metadata exchange seen on a public swarm (a live attempt timed out; local swarm passes)
-- [ ] Resume data for active downloads (Phase 3, when downloads exist)
+- [x] Resume data saved when a session stops, and reused on the next play
+
+## Phase 3: Range streaming and first playback
+
+- [x] Seekable reader that waits only for the pieces each read needs
+- [x] HTTP range endpoint: GET and HEAD, 206, 416, suffix and open ranges, If-Range
+- [x] Bounded responses, backpressure, and cleanup on disconnect
+- [x] Tiered piece priorities: read deadlines, near window, forward window, background
+- [x] Startup buffer, with the MP4 index located exactly when it trails the media
+- [x] Seeks reprioritize at once, without fetching the skipped gap first
+- [x] Rebuffering reported and recovered; the player reconnects after a stall
+- [x] Opaque, token-protected sessions; idle expiry; restart marks sessions interrupted
+- [x] Progress saved atomically, watched at 90%, Continue Watching and Resume
+- [x] Stop keeps data by default; delete only by explicit choice; never while reading
+- [x] Player: controls, keyboard, speed, full screen, buffering, statistics overlay
+- [x] Direct HTTP piece fetching for allow-listed catalogs (see architecture)
+- [x] Verified: local swarm playback in Chromium, and a public-domain film from Internet
+      Archive (resume mid-film from an empty cache: 59 s; seek to a new spot: 17 s)
 
 ## Later phases: not started
 
-- [ ] Phase 3: range streaming and first playback
-- [ ] Phase 4: source switching and robust playback
+- [ ] Phase 4: source switching, subtitles and audio tracks, robust playback
 - [ ] Phase 5: FFmpeg, transcoding, series experience
 - [ ] Phase 6: hardening, backup UI, LAN authentication, release
 
-Lantern cannot play media yet. The UI says so and shows no Play control. Nothing in
-the API downloads media; only the engine tests do, against a local fixture swarm.
+Formats the browser cannot play directly are refused with an explanation until
+transcoding arrives in Phase 5.

@@ -3,10 +3,11 @@
 A self-hosted, local-first streaming app with a Netflix-style interface. The project
 codename is FrameFlow; `CLAUDE.md` is the specification.
 
-**Current state:** you can search metadata, build a library, browse movies, series,
-and documentaries, keep a My List, and add authorized torrent sources, then inspect
-them and choose files. **Playback is not implemented yet**, so nothing streams and no
-media is downloaded. See [implementation status](docs/implementation-status.md).
+**Current state:** you can search metadata, build a library, add authorized torrent
+sources, and **play them while they download**, with seeking, pausing, and resume.
+Files the browser can play directly work. Transcoding, subtitle and audio-track
+selection, and source switching are not built yet. See
+[implementation status](docs/implementation-status.md).
 
 Lantern is for public-domain, openly licensed, and otherwise authorized content. It
 contains no integration with unlicensed torrent indexes.
@@ -67,6 +68,24 @@ under `torrent-state/` and not in the database.
 The peer port stays closed until the first torrent operation. Lantern never configures
 router port forwarding (UPnP and NAT-PMP are off), so to accept incoming peers you
 must allow `TORRENT_LISTEN_PORT` on TCP and UDP yourself.
+
+## Playback
+
+Press **Play** on a title with a ready source. Lantern starts the torrent, fetches the
+first seconds and the file's header, and starts the video when the startup buffer is
+full. It then keeps the next stretch of video urgent while the rest downloads at low
+priority. Seeking jumps straight to the new position.
+
+- **What plays:** MP4 and WebM in every mainstream browser; MKV, MOV, and OGV where
+  the browser supports them. AVI, TS, and MPEG need conversion, which isn't available.
+- **Start time** depends on the swarm. A file needs to arrive at least as fast as its
+  bitrate: a 4 Mbit/s film needs about 0.5 MB/s. Lantern shows peers and speed while
+  it waits, and explains when nothing arrives.
+- **Stopping:** Back keeps downloaded data so you can resume quickly. The trash icon in
+  the player stops and deletes this title's downloaded data.
+- **Statistics:** the gauge icon shows buffer, speed, peers, and file. It is off by
+  default. Keys: Space or K play/pause, arrows seek and change volume, M mute,
+  F full screen.
 
 ## Tests
 
