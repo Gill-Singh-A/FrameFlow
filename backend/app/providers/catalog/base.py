@@ -33,6 +33,8 @@ class AuthorizedCatalogProvider(Protocol):
     provider_id: str
     display_name: str
     source_policy: str
+    # Hosts allowed to serve this catalog's pieces over HTTP; see torrent/webseed.py.
+    web_seed_hosts: frozenset[str]
 
     async def search(self, query: CatalogQuery) -> list[CatalogSourceCandidate]: ...
 

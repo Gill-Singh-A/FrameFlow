@@ -59,6 +59,7 @@ class InternetArchiveProvider:
     provider_id = "internet_archive"
     display_name = "Internet Archive"
     source_policy = "Only items that declare a Creative Commons license or public-domain mark."
+    web_seed_hosts = frozenset({"archive.org"})
 
     def __init__(
         self,

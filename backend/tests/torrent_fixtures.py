@@ -58,8 +58,9 @@ def local_session() -> Any:
 
 
 class LocalSeeder:
-    def __init__(self, fixture: Fixture) -> None:
+    def __init__(self, fixture: Fixture, upload_kib: int = 0) -> None:
         self.session = local_session()
+        self.limit(upload_kib)
         params = lt.load_torrent_buffer(fixture.torrent)
         params.save_path = str(fixture.root)
         self.handle = self.session.add_torrent(params)
@@ -68,6 +69,17 @@ class LocalSeeder:
             if time.monotonic() > deadline:
                 raise TimeoutError("the fixture seeder never finished checking")
             time.sleep(0.02)
+
+    def limit(self, upload_kib: int) -> None:
+        """Caps upload speed, to model a slow swarm. Zero means unlimited.
+
+        libtorrent exempts loopback peers from global limits, so the local peer class
+        carries the limit.
+        """
+        local = lt.session.local_peer_class_id
+        peer_class = dict(self.session.get_peer_class(local))
+        peer_class.update(upload_limit=upload_kib * 1024, upload_priority=1, download_priority=1)
+        self.session.set_peer_class(local, peer_class)
 
     @property
     def port(self) -> int:
@@ -95,3 +107,11 @@ def multi_file_info(paths: list[list[bytes]]) -> dict[bytes, Any]:
         b"pieces": b"a" * 20,
         b"files": [{b"length": 10, b"path": path} for path in paths],
     }
+
+
+def build_single_file(directory: Path, file: Path, piece_size: int = PIECE_SIZE) -> Fixture:
+    """A torrent of one existing file, seeded from `directory`."""
+    creator = lt.create_torrent(lt.list_files(str(file)), piece_size, lt.create_torrent.v1_only)
+    lt.set_piece_hashes(creator, str(directory))
+    torrent = lt.bencode(creator.generate())
+    return Fixture(directory, torrent, str(lt.torrent_info(torrent).info_hashes().v1))

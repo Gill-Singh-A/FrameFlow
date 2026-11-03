@@ -1,13 +1,12 @@
-"""The torrent engine contract, free of libtorrent types.
-
-Phase 3 extends this with the reader and range-priority methods from CLAUDE.md §7.1.
-"""
+"""The torrent engine contract, free of libtorrent types (CLAUDE.md §7.1)."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, runtime_checkable
+
+from app.torrent.pieces import FileGeometry
 
 
 class TorrentEngineError(Exception):
@@ -17,6 +16,11 @@ class TorrentEngineError(Exception):
         super().__init__(message)
         self.code = code
         self.message = message
+
+
+class ReadTimeoutError(TorrentEngineError):
+    def __init__(self) -> None:
+        super().__init__("read_timeout", "The requested part of the file did not arrive in time.")
 
 
 class MetadataTimeoutError(TorrentEngineError):
@@ -30,6 +34,10 @@ class TorrentInput:
     save_path: Path
     magnet_uri: str | None = None
     torrent_bytes: bytes | None = None
+    resume_data: bytes | None = None
+    # Hosts that may serve this torrent's pieces over HTTP. Only an allow-listed catalog
+    # sets these; a user-supplied torrent's web seeds are never fetched directly.
+    web_seed_hosts: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +73,22 @@ class EngineDiagnostics:
     active_torrents: int
 
 
+class SeekableTorrentReader(Protocol):
+    """Random-access reads of one file. It exposes no filesystem path."""
+
+    @property
+    def size(self) -> int: ...
+
+    @property
+    def waiting(self) -> bool:
+        """True while a read is blocked on pieces that have not arrived."""
+        ...
+
+    async def read(self, offset: int, length: int, timeout_seconds: float) -> bytes: ...
+
+    async def close(self) -> None: ...
+
+
 @runtime_checkable
 class TorrentEngine(Protocol):
     async def add_torrent(self, source: TorrentInput) -> TorrentHandle: ...
@@ -81,7 +105,42 @@ class TorrentEngine(Protocol):
 
     async def resume(self, handle: TorrentHandle) -> None: ...
 
-    async def remove(self, handle: TorrentHandle, *, delete_data: bool = False) -> None: ...
+    async def remove(self, handle: TorrentHandle, *, delete_data: bool = False) -> bytes | None:
+        """Removes a torrent, returning resume data unless its data was deleted."""
+        ...
+
+    async def file_geometry(self, handle: TorrentHandle, file_index: int) -> FileGeometry: ...
+
+    async def open_file_reader(
+        self, handle: TorrentHandle, file_index: int
+    ) -> SeekableTorrentReader: ...
+
+    async def prioritize_range(
+        self,
+        handle: TorrentHandle,
+        file_index: int,
+        start_byte: int,
+        end_byte: int,
+        deadline_ms: int,
+    ) -> None: ...
+
+    async def set_sequential_window(
+        self,
+        handle: TorrentHandle,
+        file_index: int,
+        start_byte: int,
+        window_bytes: int,
+        *,
+        backward_bytes: int = 0,
+        near_bytes: int = 0,
+        pinned: tuple[tuple[int, int], ...] = (),
+    ) -> None: ...
+
+    async def clear_deadlines(self, handle: TorrentHandle) -> None: ...
+
+    async def available_bytes(
+        self, handle: TorrentHandle, file_index: int, offset: int, limit: int
+    ) -> int: ...
 
     async def diagnostics(self) -> EngineDiagnostics: ...
 
