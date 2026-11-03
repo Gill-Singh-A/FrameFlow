@@ -6,6 +6,7 @@ import { HomePage } from "../features/home/HomePage";
 import { BrowsePage, GenrePage } from "../features/library/BrowsePage";
 import { MyListPage } from "../features/library/MyListPage";
 import { NotFoundPage } from "../features/library/NotFoundPage";
+import { PlayerPage } from "../features/player/PlayerPage";
 import { SearchPage } from "../features/search/SearchPage";
 import { SettingsPage } from "../features/settings/SettingsPage";
 import { SourcesPage } from "../features/sources/SourcesPage";
@@ -27,6 +28,7 @@ export function createQueryClient(): QueryClient {
 export function AppRoutes() {
   return (
     <Routes>
+      <Route path="watch/:id" element={<PlayerPage />} />
       <Route element={<Layout />}>
         <Route index element={<HomePage />} />
         <Route

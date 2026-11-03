@@ -168,6 +168,8 @@ export interface SourceFile {
   episode: number | null;
   episode_id: string | null;
   is_selected: boolean;
+  content_type: string;
+  playability: Playability;
 }
 
 export interface Source {
@@ -225,4 +227,48 @@ export interface TorrentEngineInfo {
   max_active_sessions: number;
   dht_enabled: boolean;
   pex_enabled: boolean;
+}
+
+export type Playability = "direct" | "browser_dependent" | "needs_transcode";
+
+export type SessionStatus =
+  | "starting"
+  | "buffering"
+  | "ready"
+  | "rebuffering"
+  | "unavailable"
+  | "error"
+  | "closed"
+  | "interrupted";
+
+export interface PlaybackSession {
+  id: string;
+  token: string;
+  stream_url: string;
+  media_id: string;
+  episode_id: string | null;
+  source_id: string;
+  source_name: string;
+  file_name: string;
+  content_type: string;
+  playability: Playability;
+  status: SessionStatus;
+  message: string | null;
+  size_bytes: number;
+  duration_seconds: number | null;
+  resume_position_seconds: number | null;
+  buffer: {
+    buffered_bytes: number;
+    buffered_seconds: number;
+    startup_bytes: number;
+    startup_progress: number;
+  };
+  network: {
+    peers: number;
+    seeds: number;
+    download_rate: number;
+    upload_rate: number;
+    downloaded_bytes: number;
+  };
+  started_at: string;
 }

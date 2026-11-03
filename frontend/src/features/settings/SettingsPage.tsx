@@ -132,8 +132,8 @@ export function SettingsPage() {
 
       <Section title="Not available yet">
         <p className="text-sm text-muted">
-          Playback is still being built. You can add and inspect sources, but Lantern can't play
-          media yet.
+          Converting unsupported formats, choosing subtitles or audio tracks, and switching sources
+          during playback aren't available yet. Files the browser can't play directly won't play.
         </p>
       </Section>
     </div>

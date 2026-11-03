@@ -14,6 +14,8 @@ const file = (overrides: Partial<SourceFile> = {}): SourceFile => ({
   episode: null,
   episode_id: null,
   is_selected: false,
+  content_type: "video/x-matroska",
+  playability: "browser_dependent",
   ...overrides,
 });
 

@@ -244,7 +244,7 @@ describe("Detail", () => {
     expect(screen.getByText(/not endorsed or certified/)).toBeVisible();
     const sources = screen.getByRole("region", { name: "Sources" });
     expect(await within(sources).findByText(/No source is attached/)).toBeVisible();
-    expect(within(sources).getByText(/Playback isn't available yet/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^play/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /play/i })).not.toBeInTheDocument();
   });
 
@@ -472,7 +472,7 @@ describe("Browse, My List, Settings", () => {
     renderAt("/settings");
     expect(await screen.findByText("Not set up")).toBeVisible();
     expect(await screen.findByText("libtorrent 2.1.1.0")).toBeVisible();
-    expect(screen.getByText(/can't play\s+media yet/)).toBeVisible();
+    expect(screen.getByText(/Converting unsupported formats/)).toBeVisible();
     expect(screen.getByText(/No peer connections are open/)).toBeVisible();
     await userEvent.click(screen.getByRole("checkbox", { name: /featured title/i }));
     await waitFor(() =>

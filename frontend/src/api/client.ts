@@ -15,11 +15,10 @@ const OFFLINE_MESSAGE = "Lantern's server cannot be reached. Check that it is ru
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
+  const headers = new Headers(init?.headers);
+  if (typeof init?.body === "string") headers.set("Content-Type", "application/json");
   try {
-    response = await fetch(`${BASE}${path}`, {
-      ...init,
-      headers: typeof init?.body === "string" ? { "Content-Type": "application/json" } : undefined,
-    });
+    response = await fetch(`${BASE}${path}`, { ...init, headers });
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") throw error;
     throw new ApiError("network_error", OFFLINE_MESSAGE, 0);

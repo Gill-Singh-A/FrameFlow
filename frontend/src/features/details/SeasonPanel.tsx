@@ -1,11 +1,13 @@
 import { Check } from "lucide-react";
 import { useState } from "react";
-import type { Season } from "../../api/types";
+import type { Season, Source } from "../../api/types";
+import { PlayButton } from "../player/PlayButton";
+import { episodeTarget } from "../player/playback";
 import { Artwork } from "../../components/Artwork";
 import { ProgressBar } from "../../components/MediaCard";
 import { longDate, runtime } from "../../components/format";
 
-export function SeasonPanel({ seasons }: { seasons: Season[] }) {
+export function SeasonPanel({ seasons, sources }: { seasons: Season[]; sources: Source[] }) {
   // Specials (season 0) are listed last, and only open first if there is nothing else.
   const ordered = [
     ...seasons.filter((s) => s.season_number > 0),
@@ -45,6 +47,9 @@ export function SeasonPanel({ seasons }: { seasons: Season[] }) {
       )}
       <ol className="divide-y divide-line">
         {season.episodes.map((episode) => {
+          const target = episodeTarget(sources, episode.id);
+          const name = episode.title ?? `Episode ${episode.episode_number}`;
+          const resuming = (episode.progress?.position_seconds ?? 0) > 5 && !episode.is_watched;
           const meta = [runtime(episode.runtime_seconds), longDate(episode.air_date)].filter(
             Boolean,
           );
@@ -65,7 +70,7 @@ export function SeasonPanel({ seasons }: { seasons: Season[] }) {
                   </div>
                 )}
               </div>
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <h3 className="flex items-center gap-2 font-sans font-semibold">
                   {episode.title ?? `Episode ${episode.episode_number}`}
                   {episode.is_watched && <Check aria-label="Watched" className="size-4 text-ok" />}
@@ -77,6 +82,16 @@ export function SeasonPanel({ seasons }: { seasons: Season[] }) {
                   </p>
                 )}
               </div>
+              {target && (
+                <div className="shrink-0 self-center">
+                  <PlayButton
+                    compact
+                    target={target}
+                    resume={resuming}
+                    label={`${resuming ? "Resume" : "Play"} ${name}`}
+                  />
+                </div>
+              )}
             </li>
           );
         })}

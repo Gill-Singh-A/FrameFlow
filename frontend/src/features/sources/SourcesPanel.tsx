@@ -35,9 +35,6 @@ export function SourcesPanel({ mediaId }: { mediaId: string }) {
           ))}
         </ul>
       )}
-      <p className="text-xs text-faint">
-        Playback isn't available yet, so sources can be inspected but not played.
-      </p>
       <ImportDialog open={importing} onOpenChange={setImporting} mediaId={mediaId} />
     </section>
   );

@@ -2,14 +2,17 @@ import { Clapperboard, PencilLine, Star, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { ApiError } from "../../api/client";
-import { useMedia, useRemoveMedia } from "../../api/hooks";
+import { useMedia, useRemoveMedia, useSources } from "../../api/hooks";
 import type { Credit, MediaDetail } from "../../api/types";
 import { Artwork } from "../../components/Artwork";
 import { Button, LinkButton } from "../../components/Button";
+import { ProgressBar } from "../../components/MediaCard";
 import { Modal } from "../../components/Modal";
 import { MyListButton } from "../../components/MyListButton";
 import { ErrorState, EmptyState } from "../../components/States";
 import { languageName, longDate, runtime, typeLabel } from "../../components/format";
+import { PlayButton } from "../player/PlayButton";
+import { movieTarget, unplayableReason } from "../player/playback";
 import { SourcesPanel } from "../sources/SourcesPanel";
 import { MatchDialog } from "./MatchDialog";
 import { SeasonPanel } from "./SeasonPanel";
@@ -106,6 +109,10 @@ function RemoveDialog({
 function Detail({ item }: { item: MediaDetail }) {
   const [matching, setMatching] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const sources = useSources(item.id).data?.items ?? [];
+  const target = item.media_type === "series" ? null : movieTarget(sources);
+  const unplayable = item.media_type === "series" ? null : unplayableReason(sources);
+  const resuming = (item.progress?.position_seconds ?? 0) > 5;
   const numberedSeasons = item.seasons.filter((s) => s.season_number > 0).length;
   const facts = [
     typeLabel(item),
@@ -170,6 +177,13 @@ function Detail({ item }: { item: MediaDetail }) {
               </ul>
             )}
             <div className="flex flex-wrap items-start gap-2 pt-1">
+              {target && (
+                <PlayButton
+                  target={target}
+                  resume={resuming}
+                  label={`${resuming ? "Resume" : "Play"} ${item.title}`}
+                />
+              )}
               <MyListButton id={item.id} inList={item.in_my_list} title={item.title} />
               <Button variant="ghost" onClick={() => setMatching(true)}>
                 <PencilLine aria-hidden className="size-4" /> Fix match
@@ -181,13 +195,20 @@ function Detail({ item }: { item: MediaDetail }) {
           </div>
         </div>
 
+        {unplayable && !target && <p className="text-sm text-muted">{unplayable}</p>}
+        {item.progress && (
+          <div className="max-w-md">
+            <ProgressBar fraction={item.progress.fraction} />
+          </div>
+        )}
+
         {item.overview && (
           <p className="max-w-3xl text-lg leading-relaxed text-paper/90">{item.overview}</p>
         )}
 
         <SourcesPanel mediaId={item.id} />
 
-        {item.media_type === "series" && <SeasonPanel seasons={item.seasons} />}
+        {item.media_type === "series" && <SeasonPanel seasons={item.seasons} sources={sources} />}
 
         <People credits={item.credits} />
 
