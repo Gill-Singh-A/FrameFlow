@@ -22,5 +22,14 @@ opening any other hostname is rejected as protection against DNS rebinding.
 **Diagnostics show FFmpeg as degraded.** Install FFmpeg, or point `FFMPEG_PATH` and
 `FFPROBE_PATH` at it. Nothing needs it until later phases.
 
+**Inspect says no peers responded.** Nobody in the swarm supplied the file list in
+time. A magnet needs at least one reachable peer that has the metadata, so try again
+later, raise `TORRENT_METADATA_TIMEOUT_SECONDS`, or import the `.torrent` file, which
+needs no peers at all.
+
+**A torrent is refused as unsafe.** Its manifest has a path that could escape the
+storage folder, such as `..`, an absolute path, a device name, or a symbolic link.
+Lantern rejects the whole torrent rather than repairing it.
+
 **Playwright cannot find a browser on ARM Linux.** Use the system browser:
 `PLAYWRIGHT_CHROMIUM_PATH=/usr/bin/chromium npm run test:e2e`.

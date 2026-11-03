@@ -4,8 +4,9 @@ A self-hosted, local-first streaming app with a Netflix-style interface. The pro
 codename is FrameFlow; `CLAUDE.md` is the specification.
 
 **Current state:** you can search metadata, build a library, browse movies, series,
-and documentaries, and keep a My List. **Playback is not implemented yet**, and
-neither is torrent import. See [implementation status](docs/implementation-status.md).
+and documentaries, keep a My List, and add authorized torrent sources, then inspect
+them and choose files. **Playback is not implemented yet**, so nothing streams and no
+media is downloaded. See [implementation status](docs/implementation-status.md).
 
 Lantern is for public-domain, openly licensed, and otherwise authorized content. It
 contains no integration with unlicensed torrent indexes.
@@ -48,6 +49,25 @@ FRONTEND_DIST=../frontend/dist uv run uvicorn app.asgi:app --port 8096
 
 Without a TMDB key, search still works for series and tells you what is missing.
 
+## Sources
+
+Open **Settings → Manage sources**, or use **Add source** on a title.
+
+- **Torrent file:** parsed on your machine, with no network contact.
+- **Magnet link:** stored after validation. **Inspect** then asks peers for the file
+  list. It downloads no media, and it leaves the swarm as soon as it has the list.
+- **Open catalogs:** set `CATALOG_INTERNET_ARCHIVE_ENABLED=true` to search Internet
+  Archive items that declare a Creative Commons license or public-domain mark.
+
+Adding your own source requires confirming that you are authorized. Lantern records
+that locally but cannot verify it, and it never labels a source as legal. `.torrent`
+files and magnet links can contain tracker passkeys, so they live in private files
+under `torrent-state/` and not in the database.
+
+The peer port stays closed until the first torrent operation. Lantern never configures
+router port forwarding (UPnP and NAT-PMP are off), so to accept incoming peers you
+must allow `TORRENT_LISTEN_PORT` on TCP and UDP yourself.
+
 ## Tests
 
 ```bash
@@ -66,7 +86,8 @@ Playwright uses a local provider stub and a throwaway database.
 
 Everything lives under `APP_DATA_DIR` (`backend/data` natively, the `lantern-data`
 volume in Docker). In `app.db`, the library, My List, progress, and settings are
-worth keeping. `artwork/` is a cache and can be fetched again.
+worth keeping, and so is `torrent-state/`, which holds your imported sources.
+`artwork/` and `media-cache/` are caches and can be fetched again.
 
 Back up with SQLite's own mechanism rather than copying a live file:
 

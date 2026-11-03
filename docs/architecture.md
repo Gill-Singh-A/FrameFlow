@@ -63,7 +63,38 @@ WebSockets. It is pure ASGI so that it also covers WebSocket scopes.
 **Migrations at startup.** Single-user, single-process, so `alembic upgrade head`
 runs in the lifespan. Take a backup before upgrading (see the README).
 
+**Validate before libtorrent parses.** libtorrent silently rewrites hostile paths, so
+`../../x` becomes `name/_/_/x`. That hides an attack rather than refusing it, so
+`torrent/parser.py` walks the raw bencoded manifest first, and one bad path rejects
+the whole torrent. Metadata from a swarm takes the same path.
+
+**The engine runs on one thread and starts lazily.** libtorrent calls go through a
+single-thread executor, so handlers never block. No peer port or DHT traffic exists
+until a torrent operation needs one.
+
+**Credentials live beside the database, not in it.** Magnets and `.torrent` files can
+hold tracker passkeys. They are written as `0600` files in `torrent-state/`, and
+`media_sources.source_reference` holds only the info hash. Magnets are rebuilt from
+validated parts, so unknown parameters such as `x.pe` and `ws` never persist, and
+trackers on internal addresses are dropped. This keeps credentials out of database
+backups rather than encrypting them, because a key stored alongside would add little.
+
+**Catalog rights come from declared metadata.** The Internet Archive adapter accepts
+an item only when its `licenseurl` is a Creative Commons license or public-domain
+mark. Old-looking items without one are excluded. Redirects may only stay on the
+catalog's own hosts.
+
+**Auto-match is deliberately cautious.** It needs a confidence of 0.9 and a 0.1 lead
+over the runner-up, so two films sharing a title are left for the user.
+
+**The manifest is a table, not JSON.** `TorrentFile` replaces the specification's
+`file_manifest_json`. Only video and subtitle files get rows; others are only counted.
+
 ## Known limitations
+
+- Metadata fetched by Inspect has been proven on the local fixture swarm only.
+- Removing an inspected magnet's cached folder relies on `delete_data`; Inspect itself
+  writes no payload.
 
 - `metadata_cache` entries are never pruned. Growth is slow, but Phase 6 cleanup
   should cover it.

@@ -22,6 +22,17 @@ Errors always use one envelope. `code` is stable; `message` is safe to display.
 | `POST /media/{id}/my-list` | Body `{"in_list": bool}` |
 | `GET /library/continue-watching`, `/recently-added`, `/my-list` | Library views |
 | `GET /artwork/{provider}/{ref}` | Cached artwork |
-| `GET /settings`, `PATCH /settings` | Preferences and provider status |
+| `GET /settings`, `PATCH /settings` | Preferences, provider and engine status |
+| `GET /sources/providers` | Allow-listed catalogs and whether each is enabled |
+| `GET /sources/search?q` | Search enabled catalogs only |
+| `GET /sources?media_id` | Paginated sources |
+| `POST /sources/import/torrent?rights_confirmed&media_id` | Body is the raw `.torrent` |
+| `POST /sources/import/magnet` | Validate and store a magnet link |
+| `POST /sources/import/catalog` | Add an item from an enabled catalog |
+| `GET /sources/{id}`, `DELETE /sources/{id}?delete_data` | Status; remove a source |
+| `POST /sources/{id}/inspect` | Fetch magnet metadata from peers, without media |
+| `POST /sources/{id}/select-files` | Body `{"file_indices": [...]}` |
+| `GET /sources/{id}/metadata/candidates?q` | Scored title candidates |
+| `POST /sources/{id}/attach` | Link to a title by `media_id` or provider and ID |
 
 `q` also accepts external IDs: `tmdb:movie/603`, `tmdb:tv/1399`, `tvmaze:82`.
