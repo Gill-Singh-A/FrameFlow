@@ -222,7 +222,7 @@ function Detail({ item }: { item: MediaDetail }) {
           {item.languages.length > 0 && (
             <div>
               <dt className="text-faint">Languages</dt>
-              <dd>{item.languages.map(languageName).join(", ")}</dd>
+              <dd>{item.languages.map((code) => languageName(code)).join(", ")}</dd>
             </div>
           )}
           {item.metadata.confidence !== null && (

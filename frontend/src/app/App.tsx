@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Route, Routes } from "react-router";
+import { BrowserRouter, Route, Routes, useParams } from "react-router";
 import { ApiError } from "../api/client";
 import { DetailPage } from "../features/details/DetailPage";
 import { HomePage } from "../features/home/HomePage";
@@ -25,10 +25,16 @@ export function createQueryClient(): QueryClient {
   });
 }
 
+/** A new session ID remounts the player, so a switch starts from clean state. */
+function PlayerRoute() {
+  const { id = "" } = useParams();
+  return <PlayerPage key={id} />;
+}
+
 export function AppRoutes() {
   return (
     <Routes>
-      <Route path="watch/:id" element={<PlayerPage />} />
+      <Route path="watch/:id" element={<PlayerRoute />} />
       <Route element={<Layout />}>
         <Route index element={<HomePage />} />
         <Route

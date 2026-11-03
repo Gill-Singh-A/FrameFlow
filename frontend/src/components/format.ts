@@ -17,11 +17,15 @@ export function runtime(seconds: number | null): string | null {
 
 const languageNames = new Intl.DisplayNames(["en"], { type: "language" });
 
-export function languageName(code: string): string {
+// Codes meaning "no particular language", which Intl would render oddly ("root").
+const NO_LANGUAGE = new Set(["und", "mul", "zxx", "mis", "root"]);
+
+export function languageName(code: string, fallback = code): string {
+  if (!code || NO_LANGUAGE.has(code.toLowerCase())) return fallback;
   try {
-    return languageNames.of(code) ?? code;
+    return languageNames.of(code) ?? fallback;
   } catch {
-    return code;
+    return fallback;
   }
 }
 

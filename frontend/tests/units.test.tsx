@@ -20,6 +20,9 @@ describe("format", () => {
 
   it("names languages and tolerates bad codes", () => {
     expect(languageName("fr")).toBe("French");
+    expect(languageName("eng")).toBe("English");
+    expect(languageName("und", "Track 1")).toBe("Track 1");
+    expect(languageName("", "Track 2")).toBe("Track 2");
     expect(languageName("not a code")).toBe("not a code");
   });
 

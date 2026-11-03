@@ -38,6 +38,14 @@ const source = (overrides: Partial<Source> = {}): Source => ({
   file_count: 3,
   hidden_file_count: 1,
   metadata_match_confidence: null,
+  health: {
+    active: false,
+    last_status: null,
+    last_played_at: null,
+    download_rate: null,
+    peers: null,
+    message: null,
+  },
   files: [
     file(),
     file({ index: 1, path: "Pack/extra.mkv", size_bytes: 1000 }),

@@ -5,6 +5,7 @@ import { useInspectSource, useRemoveSource, useSelectFiles } from "../../api/hoo
 import type { Availability, Source, SourceFile } from "../../api/types";
 import { Button } from "../../components/Button";
 import { Modal } from "../../components/Modal";
+import { healthLine } from "../player/SourceSwitcher";
 import { AttachDialog } from "./AttachDialog";
 
 export function bytes(size: number | null): string | null {
@@ -206,6 +207,7 @@ export function SourceCard({ source, showTitle = false }: { source: Source; show
             )}
           </p>
           {facts.length > 0 && <p className="text-xs text-faint">{facts.join(" · ")}</p>}
+          {source.health.last_status && <p className="text-xs text-faint">{healthLine(source)}</p>}
         </div>
         <span
           className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs ${

@@ -191,6 +191,7 @@ export interface Source {
   file_count: number | null;
   hidden_file_count: number;
   metadata_match_confidence: number | null;
+  health: SourceHealth;
   files: SourceFile[];
   created_at: string;
 }
@@ -271,4 +272,45 @@ export interface PlaybackSession {
     downloaded_bytes: number;
   };
   started_at: string;
+}
+
+export interface SourceHealth {
+  active: boolean;
+  last_status: string | null;
+  last_played_at: string | null;
+  download_rate: number | null;
+  peers: number | null;
+  message: string | null;
+}
+
+export interface SubtitleTrack {
+  id: string;
+  kind: "external" | "embedded";
+  language: string | null;
+  label: string;
+  available: boolean;
+  url: string | null;
+  reason: string | null;
+}
+
+export interface Tracks {
+  probe: "pending" | "running" | "ready" | "failed";
+  duration_seconds: number | null;
+  container: string | null;
+  video: {
+    codec: string;
+    width: number | null;
+    height: number | null;
+    frame_rate: number | null;
+  } | null;
+  audio: {
+    index: number;
+    codec: string;
+    language: string | null;
+    title: string | null;
+    channels: number | null;
+    default: boolean;
+  }[];
+  audio_switching: "single" | "needs_transcode";
+  subtitles: SubtitleTrack[];
 }

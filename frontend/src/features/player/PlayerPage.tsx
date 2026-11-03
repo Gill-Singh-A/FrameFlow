@@ -18,7 +18,10 @@ import type { PlaybackSession } from "../../api/types";
 import { Button } from "../../components/Button";
 import { Modal } from "../../components/Modal";
 import { bytes } from "../sources/SourceCard";
-import { clock, rate, recallToken, sessionCall } from "./playback";
+import { clock, rate, recallToken, rememberToken, sessionCall } from "./playback";
+import { type Alternative, SourceSwitcher, healthLine, useAlternatives } from "./SourceSwitcher";
+import { type CueSize, SubtitleMenu } from "./SubtitleMenu";
+import { useTracks } from "./tracks";
 
 const PROGRESS_EVERY_MS = 10_000;
 const HIDE_CONTROLS_MS = 3000;
@@ -73,7 +76,19 @@ function StartupScreen({ session }: { session: PlaybackSession | undefined }) {
   );
 }
 
-function Problem({ title, detail, onBack }: { title: string; detail: string; onBack: () => void }) {
+function Problem({
+  title,
+  detail,
+  onBack,
+  options = [],
+  onTry,
+}: {
+  title: string;
+  detail: string;
+  onBack: () => void;
+  options?: Alternative[];
+  onTry?: (option: Alternative) => void;
+}) {
   return (
     <div className="absolute inset-0 grid place-items-center bg-black/80 p-6">
       <div role="alert" className="flex max-w-md flex-col items-center gap-3 text-center">
@@ -82,6 +97,24 @@ function Problem({ title, detail, onBack }: { title: string; detail: string; onB
         <Button onClick={onBack}>
           <ArrowLeft aria-hidden className="size-4" /> Back
         </Button>
+        {options.length > 0 && onTry && (
+          <div className="mt-2 w-full space-y-2">
+            <p className="text-sm text-muted">Try another source:</p>
+            {options.map((option) => (
+              <button
+                key={option.source.id}
+                type="button"
+                onClick={() => onTry(option)}
+                className="block w-full rounded-lg bg-raised p-2 text-left text-sm hover:ring-1 hover:ring-glow"
+              >
+                <span className="block truncate font-medium">{option.source.display_name}</span>
+                <span className="block truncate text-xs text-faint">
+                  {healthLine(option.source)}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -122,7 +155,8 @@ export function PlayerPage() {
   const { id = "" } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const token = (location.state as { token?: string } | null)?.token ?? recallToken(id);
+  const state = location.state as { token?: string; notice?: string } | null;
+  const token = state?.token ?? recallToken(id);
   const session = useSession(id, token);
   const queryClient = useQueryClient();
   const data = session.data;
@@ -149,6 +183,14 @@ export function PlayerPage() {
   const [reconnecting, setReconnecting] = useState(false);
   const reconnects = useRef(0);
   const lastGoodTime = useRef(0);
+  const [notice, setNotice] = useState<string | null>(state?.notice ?? null);
+  const [subtitle, setSubtitle] = useState<string | null>(null);
+  const [cueDelay, setCueDelay] = useState(0);
+  const [cueSize, setCueSize] = useState<CueSize>("medium");
+  const cueTimes = useRef(new WeakMap<TextTrackCue, [number, number]>());
+  const ready = data?.status === "ready" || data?.status === "rebuffering";
+  const tracks = useTracks(id, token, ready).data;
+  const options = useAlternatives(data);
 
   const report = useCallback(
     (force = false): Promise<unknown> => {
@@ -197,6 +239,67 @@ export function PlayerPage() {
     },
     [stop],
   );
+
+  // A switch or a retry hands over to another session. This page then unmounts, and
+  // its cleanup stops the session it was playing.
+  const goTo = useCallback(
+    (next: PlaybackSession, note: string | null) => {
+      rememberToken(next.id, next.token);
+      void navigate(`/watch/${next.id}`, {
+        replace: true,
+        state: { token: next.token, notice: note },
+      });
+    },
+    [navigate],
+  );
+
+  const tryAlternative = useCallback(
+    async (option: Alternative) => {
+      try {
+        const next = await api<PlaybackSession>("/playback/sessions", {
+          method: "POST",
+          body: JSON.stringify({
+            source_id: option.source.id,
+            file_index: option.file.index,
+            position_seconds: lastGoodTime.current || undefined,
+          }),
+        });
+        goTo(next, `Playing ${option.source.display_name}.`);
+      } catch (error) {
+        setNotice(error instanceof ApiError ? error.message : "That source could not start.");
+      }
+    },
+    [goTo],
+  );
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), 8000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  const applyCues = useCallback(() => {
+    const element = video.current;
+    if (!element) return;
+    // Some environments have no text-track support; there is nothing to apply then.
+    for (const track of Array.from(element.textTracks ?? [])) {
+      track.mode = track.id === subtitle ? "showing" : "disabled";
+      if (track.id !== subtitle || !track.cues) continue;
+      for (const cue of Array.from(track.cues)) {
+        let original = cueTimes.current.get(cue);
+        if (!original) {
+          original = [cue.startTime, cue.endTime];
+          cueTimes.current.set(cue, original);
+        }
+        cue.startTime = Math.max(original[0] + cueDelay, 0);
+        cue.endTime = Math.max(original[1] + cueDelay, 0);
+        // Lift cues above the control bar while it is showing.
+        if ("line" in cue) (cue as VTTCue).line = controlsVisible ? -4 : "auto";
+      }
+    }
+  }, [controlsVisible, cueDelay, subtitle]);
+
+  useEffect(applyCues, [applyCues, tracks]);
 
   useEffect(() => {
     const onHide = () => void report(true);
@@ -343,7 +446,7 @@ export function PlayerPage() {
       <video
         ref={video}
         aria-label={data?.file_name ?? "Video"}
-        className="size-full"
+        className={`size-full cues-${cueSize}`}
         playsInline
         onClick={toggle}
         onPlay={() => setPlaying(true)}
@@ -405,10 +508,38 @@ export function PlayerPage() {
               : "The stream failed. Going back and starting again may help.",
           );
         }}
-      />
+      >
+        {tracks?.subtitles
+          .filter((track) => track.available && track.url)
+          .map((track) => (
+            <track
+              key={track.id}
+              id={track.id}
+              kind="subtitles"
+              src={track.url ?? undefined}
+              srcLang={track.language ?? undefined}
+              label={track.label}
+              onLoad={applyCues}
+            />
+          ))}
+      </video>
 
       {problem && (
-        <Problem title={problem.title} detail={problem.detail} onBack={() => void leave()} />
+        <Problem
+          title={problem.title}
+          detail={problem.detail}
+          onBack={() => void leave()}
+          options={failed ? [] : options}
+          onTry={(option) => void tryAlternative(option)}
+        />
+      )}
+      {notice && (
+        <div
+          role="status"
+          className="absolute top-20 left-1/2 z-20 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-lg bg-ink/90 px-4 py-2 text-center text-sm ring-1 ring-line"
+        >
+          {notice}
+        </div>
       )}
       {!problem && starting && <StartupScreen session={data} />}
       {!problem && stalled && (
@@ -516,6 +647,30 @@ export function PlayerPage() {
                   </option>
                 ))}
               </select>
+              <SubtitleMenu
+                tracks={tracks}
+                selected={subtitle}
+                onSelect={setSubtitle}
+                delay={cueDelay}
+                onDelay={setCueDelay}
+                size={cueSize}
+                onSize={setCueSize}
+              />
+              {data && attached && (
+                <SourceSwitcher
+                  current={data}
+                  options={options}
+                  position={() => video.current?.currentTime ?? 0}
+                  before={() => ({
+                    duration: Number.isFinite(video.current?.duration ?? Number.NaN)
+                      ? (video.current?.duration ?? null)
+                      : null,
+                    frameRate: tracks?.video?.frame_rate ?? null,
+                  })}
+                  onReady={goTo}
+                  onFailed={setNotice}
+                />
+              )}
               <button
                 type="button"
                 aria-label="Playback statistics"
