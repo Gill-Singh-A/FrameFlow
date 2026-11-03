@@ -33,7 +33,7 @@ asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "-q --strict-markers"
-filterwarnings = ["error::RuntimeWarning"]
+filterwarnings = ["error::RuntimeWarning", "error::DeprecationWarning:app"]
 
 [tool.ruff]
 line-length = 100
