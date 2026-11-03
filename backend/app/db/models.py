@@ -5,7 +5,7 @@ through `Season` and `Episode`. A documentary is modelled by `is_documentary` pl
 `media_type`, so both films (`documentary`) and documentary series (`series`) work.
 
 Artwork columns hold provider-scoped artwork references, not URLs or paths; see
-`app/services/artwork.py`. Source and torrent tables arrive with Phase 2.
+`app/services/artwork.py`.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from typing import Any
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
     Date,
     DateTime,
@@ -134,6 +135,67 @@ class Episode(Base):
     metadata_external_id: Mapped[str | None] = mapped_column(String(64))
 
     season: Mapped[Season] = relationship(back_populates="episodes")
+
+
+class MediaSource(Timestamped, Base):
+    """An authorized place to get a title.
+
+    `source_reference` is deliberately non-sensitive. Magnets and `.torrent` files can
+    carry tracker passkeys, so they live in private files under `torrent-state/`.
+    """
+
+    __tablename__ = "media_sources"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    media_item_id: Mapped[str | None] = mapped_column(
+        ForeignKey("media_items.id", ondelete="SET NULL"), index=True
+    )
+    provider_id: Mapped[str] = mapped_column(String(32))
+    source_kind: Mapped[str] = mapped_column(String(20))
+    display_name: Mapped[str] = mapped_column(String(300))
+    source_reference: Mapped[str] = mapped_column(String(200))
+    authorization_state: Mapped[str] = mapped_column(String(24))
+    rights_confirmation_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    rights_statement: Mapped[str | None] = mapped_column(String(200))
+    rights_url: Mapped[str | None] = mapped_column(String(500))
+    info_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    piece_length: Mapped[int | None] = mapped_column(Integer)
+    total_size_bytes: Mapped[int | None] = mapped_column(BigInteger)
+    file_count: Mapped[int | None] = mapped_column(Integer)
+    hidden_file_count: Mapped[int] = mapped_column(Integer, default=0)
+    availability_status: Mapped[str] = mapped_column(String(24))
+    status_message: Mapped[str | None] = mapped_column(String(300))
+    last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    metadata_match_confidence: Mapped[float | None] = mapped_column(Float)
+
+    files: Mapped[list[TorrentFile]] = relationship(
+        back_populates="source",
+        cascade="all, delete-orphan",
+        order_by="TorrentFile.relative_path",
+    )
+    media_item: Mapped[MediaItem | None] = relationship()
+
+
+class TorrentFile(Base):
+    """A playable or subtitle file. Other files in a torrent are only counted."""
+
+    __tablename__ = "torrent_files"
+    __table_args__ = (UniqueConstraint("media_source_id", "torrent_file_index"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    media_source_id: Mapped[str] = mapped_column(ForeignKey("media_sources.id", ondelete="CASCADE"))
+    torrent_file_index: Mapped[int] = mapped_column(Integer)
+    relative_path: Mapped[str] = mapped_column(String(4096))
+    size_bytes: Mapped[int] = mapped_column(BigInteger)
+    media_kind: Mapped[str] = mapped_column(String(16))
+    parsed_title: Mapped[str | None] = mapped_column(String(300))
+    parsed_year: Mapped[int | None] = mapped_column(Integer)
+    parsed_season: Mapped[int | None] = mapped_column(Integer)
+    parsed_episode: Mapped[int | None] = mapped_column(Integer)
+    episode_id: Mapped[str | None] = mapped_column(ForeignKey("episodes.id", ondelete="SET NULL"))
+    is_selected: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    source: Mapped[MediaSource] = relationship(back_populates="files")
 
 
 class MyListEntry(Base):

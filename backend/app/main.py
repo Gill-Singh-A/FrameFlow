@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -20,10 +20,14 @@ from app.core.logging import configure_logging, get_logger
 from app.core.middleware import HostOriginGuard, RequestContext
 from app.core.ratelimit import SlidingWindowLimiter
 from app.db.session import create_engine, create_session_factory, run_migrations
+from app.providers.catalog.registry import build_catalog_registry
 from app.providers.metadata.registry import build_registry
 from app.services.artwork import ArtworkService
 from app.services.jobs import JobRunner
 from app.services.metadata import MetadataService
+from app.services.sources import SourceService
+from app.torrent.engine import TorrentEngine
+from app.torrent.libtorrent_engine import EngineOptions, LibtorrentEngine
 
 log = get_logger(__name__)
 
@@ -46,8 +50,26 @@ def prepare_data_dir(settings: Settings) -> None:
         (root / name).mkdir(mode=0o700, exist_ok=True)
 
 
+def build_engine(settings: Settings) -> TorrentEngine:
+    return LibtorrentEngine(
+        EngineOptions(
+            listen_host=settings.torrent_listen_host,
+            listen_port=settings.torrent_listen_port,
+            max_active=settings.torrent_max_active_sessions,
+            max_metadata_bytes=settings.torrent_max_metadata_bytes,
+            download_limit_kib=settings.torrent_download_limit_kib,
+            upload_limit_kib=settings.torrent_upload_limit_kib,
+            enable_dht=settings.torrent_enable_dht,
+            enable_pex=settings.torrent_enable_pex,
+            enable_lsd=settings.torrent_enable_lsd,
+        )
+    )
+
+
 def create_app(
-    settings: Settings | None = None, transport: httpx.AsyncBaseTransport | None = None
+    settings: Settings | None = None,
+    transport: httpx.AsyncBaseTransport | None = None,
+    engine_factory: Callable[[Settings], TorrentEngine] = build_engine,
 ) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level, json_output=settings.app_env == "production")
@@ -66,19 +88,30 @@ def create_app(
             registry = build_registry(settings, client)
             jobs = JobRunner(sessions)
             await jobs.mark_interrupted()
+            metadata = MetadataService(
+                registry,
+                sessions,
+                search_cache_hours=settings.metadata_search_cache_hours,
+                deadline_seconds=settings.metadata_timeout_seconds * 2,
+            )
+            artwork = ArtworkService(settings.artwork_dir, registry, client)
+            torrent_engine = engine_factory(settings)
+            catalog = build_catalog_registry(settings, client)
+            sources = SourceService(
+                settings, sessions, torrent_engine, jobs, metadata, catalog, artwork
+            )
+            await sources.recover()
             app.state.container = Container(
                 settings=settings,
                 engine=engine,
                 sessions=sessions,
                 registry=registry,
-                metadata=MetadataService(
-                    registry,
-                    sessions,
-                    search_cache_hours=settings.metadata_search_cache_hours,
-                    deadline_seconds=settings.metadata_timeout_seconds * 2,
-                ),
-                artwork=ArtworkService(settings.artwork_dir, registry, client),
+                metadata=metadata,
+                artwork=artwork,
                 jobs=jobs,
+                engine_torrent=torrent_engine,
+                catalog=catalog,
+                sources=sources,
                 search_limiter=SlidingWindowLimiter(180, 60),
                 import_limiter=SlidingWindowLimiter(30, 60),
             )
@@ -87,6 +120,7 @@ def create_app(
                 yield
             finally:
                 await jobs.shutdown()
+                await torrent_engine.close()
                 await engine.dispose()
 
     app = FastAPI(

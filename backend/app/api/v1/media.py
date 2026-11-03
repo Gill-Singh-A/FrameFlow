@@ -6,8 +6,9 @@ from fastapi import APIRouter, Path, Query, Response, status
 
 from app.api.deps import ContainerDep, PageParam, PageSizeParam, SessionDep
 from app.api.v1.catalog import provider_statuses, result_fields
+from app.api.v1.sources import to_out
 from app.db.models import MediaItem, PlaybackProgress
-from app.domain.enums import JobKind, MediaType
+from app.domain.enums import MediaType
 from app.domain.matching import MatchQuery
 from app.schemas.catalog import (
     AddToLibraryRequest,
@@ -27,19 +28,20 @@ from app.schemas.catalog import (
 )
 from app.schemas.common import Page
 from app.services import catalog, library
-from app.services.artwork import artwork_url
+from app.services.artwork import artwork_url, schedule_artwork
 
 router = APIRouter(prefix="/media", tags=["media"])
 
 MediaId = Annotated[str, Path(pattern=r"^[0-9a-f-]{36}$")]
 
 
-def _detail(
+async def _detail(
     container: ContainerDep,
     item: MediaItem,
     my_list: set[str],
     progress: list[PlaybackProgress],
 ) -> MediaDetail:
+    sources, _ = await container.sources.list_sources(page=1, page_size=100, media_id=item.id)
     by_episode = {p.episode_id: p for p in progress if p.episode_id}
     title_progress = next((p for p in progress if p.episode_id is None), None)
     seasons = [
@@ -85,6 +87,7 @@ def _detail(
         age_rating=item.age_rating,
         rating=rating,
         seasons=seasons,
+        sources=[to_out(container, source) for source in sources],
         metadata=MetadataMatch(
             provider=item.metadata_provider,
             external_id=item.metadata_external_id,
@@ -93,15 +96,6 @@ def _detail(
         ),
         created_at=item.created_at,
     )
-
-
-async def _cache_artwork(container: ContainerDep, media_id: str, refs: list[str]) -> None:
-    async def work() -> str | None:
-        done, attempted = await container.artwork.prefetch(refs)
-        return f"{attempted - done} of {attempted} images unavailable" if done < attempted else None
-
-    if refs:
-        await container.jobs.submit(JobKind.ARTWORK_CACHE, media_id, work)
 
 
 @router.get("")
@@ -137,7 +131,9 @@ async def add_to_library(
     details = await container.metadata.details(body.provider, body.external_id)
     item, created = await library.add_from_details(session, details)
     if created:
-        await _cache_artwork(container, item.id, library.artwork_refs(details))
+        await schedule_artwork(
+            container.jobs, container.artwork, item.id, library.artwork_refs(details)
+        )
     else:
         response.status_code = status.HTTP_200_OK
     return AddToLibraryResponse(id=item.id, created=created)
@@ -148,7 +144,7 @@ async def get_media(container: ContainerDep, session: SessionDep, media_id: Medi
     item = await library.get_item(session, media_id)
     my_list = await library.my_list_ids(session)
     progress = await library.progress_for_item(session, media_id)
-    return _detail(container, item, my_list, list(progress))
+    return await _detail(container, item, my_list, list(progress))
 
 
 @router.delete("/{media_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -193,10 +189,13 @@ async def confirm_match(
     await library.get_item(session, media_id)
     details = await container.metadata.details(body.provider, body.external_id)
     item = await library.replace_match(session, media_id, details, confidence=body.confidence)
-    await _cache_artwork(container, item.id, library.artwork_refs(details))
+    await schedule_artwork(
+        container.jobs, container.artwork, item.id, library.artwork_refs(details)
+    )
     my_list = await library.my_list_ids(session)
     progress = await library.progress_for_item(session, media_id)
-    return _detail(container, item, my_list, list(progress))
+    await container.sources.remap_for_media(media_id)
+    return await _detail(container, item, my_list, list(progress))
 
 
 @router.post("/{media_id}/my-list")

@@ -51,7 +51,7 @@ class Settings(BaseSettings):
     metadata_timeout_seconds: float = Field(default=6.0, gt=0, le=30)
     metadata_search_cache_hours: int = Field(default=24, ge=0, le=720)
 
-    # Torrent engine: validated now, consumed from Phase 2.
+    # Torrent engine
     torrent_listen_port: int = Field(default=51413, ge=1024, le=65535)
     torrent_max_active_sessions: int = Field(default=2, ge=1, le=16)
     torrent_download_limit_kib: int = Field(default=0, ge=0)
@@ -59,6 +59,16 @@ class Settings(BaseSettings):
     torrent_enable_dht: bool = True
     torrent_enable_pex: bool = True
     torrent_enable_lsd: bool = False
+    torrent_listen_host: str = "0.0.0.0"  # noqa: S104  (the peer port, not the web UI)
+    torrent_metadata_timeout_seconds: float = Field(default=60.0, gt=0, le=600)
+    torrent_max_metadata_bytes: int = Field(default=10 * 1024 * 1024, ge=1024, le=64 * 1024 * 1024)
+    torrent_max_files: int = Field(default=10_000, ge=1, le=100_000)
+    torrent_max_total_gib: int = Field(default=500, ge=1)
+    torrent_max_path_length: int = Field(default=1024, ge=64, le=4096)
+
+    # Lawful catalogs. Each is off until the administrator enables it.
+    catalog_internet_archive_enabled: bool = False
+    internet_archive_base_url: str = "https://archive.org"
 
     # Playback: validated now, consumed from Phase 3.
     playback_startup_buffer_seconds: int = Field(default=20, ge=1, le=300)
@@ -97,6 +107,7 @@ class Settings(BaseSettings):
             "tmdb_image_base_url",
             "tvmaze_api_base_url",
             "tvmaze_image_base_url",
+            "internet_archive_base_url",
         ):
             parts = urlsplit(getattr(self, name))
             if parts.scheme not in {"http", "https"} or not parts.netloc:
@@ -116,6 +127,14 @@ class Settings(BaseSettings):
     @property
     def data_dir(self) -> Path:
         return self.app_data_dir.expanduser().resolve()
+
+    @property
+    def torrent_state_dir(self) -> Path:
+        return self.data_dir / "torrent-state"
+
+    @property
+    def media_cache_dir(self) -> Path:
+        return self.data_dir / "media-cache"
 
     @property
     def artwork_dir(self) -> Path:

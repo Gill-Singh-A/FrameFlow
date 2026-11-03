@@ -29,9 +29,21 @@ class ProviderInfo(BaseModel):
     media_types: list[str]
 
 
+class TorrentEngineInfo(BaseModel):
+    version: str
+    running: bool
+    listening: bool
+    listen_port: int | None
+    active_torrents: int
+    max_active_sessions: int
+    dht_enabled: bool
+    pex_enabled: bool
+
+
 class SettingsResponse(BaseModel):
     featured_enabled: bool
     metadata_providers: list[ProviderInfo]
+    torrent_engine: TorrentEngineInfo
 
 
 class SettingsPatch(BaseModel):

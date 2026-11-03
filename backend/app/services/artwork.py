@@ -19,7 +19,9 @@ import httpx
 
 from app.core.errors import NotFoundError
 from app.core.logging import get_logger
+from app.domain.enums import JobKind
 from app.providers.metadata.registry import MetadataRegistry
+from app.services.jobs import JobRunner
 
 log = get_logger(__name__)
 
@@ -127,6 +129,17 @@ class ArtworkService:
 
         outcomes = await asyncio.gather(*(one(r) for r in unique))
         return sum(outcomes), len(unique)
+
+
+async def schedule_artwork(
+    jobs: JobRunner, artwork: ArtworkService, media_id: str, refs: list[str]
+) -> None:
+    async def work() -> str | None:
+        done, attempted = await artwork.prefetch(refs)
+        return f"{attempted - done} of {attempted} images unavailable" if done < attempted else None
+
+    if refs:
+        await jobs.submit(JobKind.ARTWORK_CACHE, media_id, work)
 
 
 def scoped_ref(provider: str, ref: str | None) -> str | None:

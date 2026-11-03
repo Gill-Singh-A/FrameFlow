@@ -20,3 +20,5 @@ class JobStatus(StrEnum):
 
 class JobKind(StrEnum):
     ARTWORK_CACHE = "artwork_cache"
+    TORRENT_INSPECT = "torrent_inspect"
+    METADATA_MATCH = "metadata_match"

@@ -9,10 +9,13 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
 from app.core.ratelimit import SlidingWindowLimiter
+from app.providers.catalog.registry import CatalogRegistry
 from app.providers.metadata.registry import MetadataRegistry
 from app.services.artwork import ArtworkService
 from app.services.jobs import JobRunner
 from app.services.metadata import MetadataService
+from app.services.sources import SourceService
+from app.torrent.engine import TorrentEngine
 
 
 @dataclass(slots=True)
@@ -24,6 +27,9 @@ class Container:
     metadata: MetadataService
     artwork: ArtworkService
     jobs: JobRunner
+    engine_torrent: TorrentEngine
+    catalog: CatalogRegistry
+    sources: SourceService
     search_limiter: SlidingWindowLimiter
     import_limiter: SlidingWindowLimiter
 

@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field
 
 from app.domain.enums import MediaType
+from app.schemas.sources import SourceOut
 
 
 class RailProgress(BaseModel):
@@ -108,6 +109,7 @@ class MediaDetail(Card):
     age_rating: str | None
     rating: ExternalRating | None
     seasons: list[SeasonOut]
+    sources: list[SourceOut]
     metadata: MetadataMatch
     created_at: datetime
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 import httpx
@@ -38,6 +39,7 @@ class FakeUpstream:
     def __init__(self) -> None:
         self.online = True
         self.image_body = JPEG
+        self.route: Callable[[httpx.Request], httpx.Response] | None = None
         self.requests: list[httpx.Request] = []
         self.tmdb_search: list[dict[str, Any]] = [
             tmdb_row(603, "The Matrix"),
@@ -67,6 +69,8 @@ class FakeUpstream:
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
+        if self.route is not None and request.url.host == "archive.org":
+            return self.route(request)
         if not self.online:
             raise httpx.ConnectError("offline", request=request)
         host, path = request.url.host, request.url.path

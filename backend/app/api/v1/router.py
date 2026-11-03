@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from app.api.v1 import artwork, catalog, health, library, media, settings
+from app.api.v1 import artwork, catalog, health, library, media, settings, sources
 
 api_router = APIRouter(prefix="/api/v1")
-for module in (health, catalog, media, library, artwork, settings):
+for module in (health, catalog, media, library, artwork, settings, sources):
     api_router.include_router(module.router)

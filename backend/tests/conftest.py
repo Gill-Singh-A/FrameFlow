@@ -10,7 +10,8 @@ import pytest
 
 from app.api.deps import Container
 from app.core.config import Settings
-from app.main import create_app
+from app.main import build_engine, create_app
+from app.torrent.engine import TorrentEngine
 from tests.fake_upstream import TMDB_KEY, FakeUpstream
 
 Harness = Callable[..., AbstractAsyncContextManager["Running"]]
@@ -45,8 +46,10 @@ def make_settings(tmp_path: Path) -> Callable[..., Settings]:
 @pytest.fixture
 def harness(upstream: FakeUpstream, make_settings: Callable[..., Settings]) -> Harness:
     @asynccontextmanager
-    async def start(**overrides: Any) -> AsyncIterator[Running]:
-        app = create_app(make_settings(**overrides), httpx.MockTransport(upstream))
+    async def start(
+        engine_factory: Callable[[Settings], TorrentEngine] = build_engine, **overrides: Any
+    ) -> AsyncIterator[Running]:
+        app = create_app(make_settings(**overrides), httpx.MockTransport(upstream), engine_factory)
         async with app.router.lifespan_context(app):
             transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
             async with httpx.AsyncClient(

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import os
-from importlib import import_module
 
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -12,6 +11,7 @@ from app.core.config import Settings
 from app.db.session import current_revision, head_revision
 from app.media.tools import tool_version
 from app.schemas.system import Check, Ready
+from app.torrent.engine import TorrentEngine
 
 
 async def _database(engine: AsyncEngine, url: str) -> Check:
@@ -42,21 +42,32 @@ async def _tool(name: str, binary: str) -> Check:
     return Check(name=name, status="degraded", detail="Not found. Playback features need it.")
 
 
-def _torrent_engine() -> Check:
-    try:
-        version = import_module("libtorrent").__version__
-    except ImportError:
-        return Check(name="torrent_engine", status="degraded", detail="libtorrent failed to load.")
-    return Check(name="torrent_engine", status="ok", detail=f"libtorrent {version}")
+async def _torrent_engine(engine: TorrentEngine) -> Check:
+    state = await engine.diagnostics()
+    if not state.running:
+        return Check(name="torrent_engine", status="ok", detail=f"libtorrent {state.version}, idle")
+    if not state.listening:
+        return Check(
+            name="torrent_engine",
+            status="degraded",
+            detail=f"libtorrent {state.version}, not listening for peers",
+        )
+    return Check(
+        name="torrent_engine",
+        status="ok",
+        detail=f"libtorrent {state.version}, peer port {state.listen_port}",
+    )
 
 
-async def readiness(engine: AsyncEngine, settings: Settings) -> Ready:
+async def readiness(
+    engine: AsyncEngine, settings: Settings, torrent_engine: TorrentEngine
+) -> Ready:
     checks = [
         await _database(engine, settings.resolved_database_url),
         _data_dir(settings),
         await _tool("ffmpeg", settings.ffmpeg_path),
         await _tool("ffprobe", settings.ffprobe_path),
-        _torrent_engine(),
+        await _torrent_engine(torrent_engine),
     ]
     statuses = {check.status for check in checks}
     overall = "failed" if "failed" in statuses else "degraded" if "degraded" in statuses else "ok"

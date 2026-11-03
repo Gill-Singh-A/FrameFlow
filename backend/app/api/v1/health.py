@@ -16,7 +16,7 @@ async def live() -> Live:
 
 @router.get("/ready")
 async def ready(container: ContainerDep, response: Response) -> Ready:
-    report = await readiness(container.engine, container.settings)
+    report = await readiness(container.engine, container.settings, container.engine_torrent)
     if report.status == "failed":
         response.status_code = 503
     return report
