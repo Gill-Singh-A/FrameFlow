@@ -4,7 +4,7 @@ import { ApiError, api } from "../../api/client";
 import { useSources } from "../../api/hooks";
 import type { PlaybackSession, Source, SourceFile } from "../../api/types";
 import { bytes, rightsLabel } from "../sources/SourceCard";
-import { browserCanPlay, rate, sessionCall } from "./playback";
+import { rate, sessionCall } from "./playback";
 import { continuityNote, fetchTracks } from "./tracks";
 
 export interface Alternative {
@@ -19,7 +19,8 @@ export function alternatives(sources: Source[], current: PlaybackSession): Alter
     if (source.id === current.source_id || source.availability_status !== "ready") continue;
     if (!["authorized_catalog", "user_supplied"].includes(source.authorization_state)) continue;
     const videos = source.files.filter(
-      (f) => f.media_kind === "video" && f.episode_id === current.episode_id && browserCanPlay(f),
+      // Files the browser can't play directly still work: they play through conversion.
+      (f) => f.media_kind === "video" && f.episode_id === current.episode_id,
     );
     const file =
       videos.find((f) => f.is_selected) ??

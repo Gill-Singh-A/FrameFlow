@@ -34,6 +34,7 @@ function detail(overrides: Partial<MediaDetail> = {}): MediaDetail {
       retrieved_at: "2026-01-01T00:00:00Z",
     },
     seasons: [],
+    up_next: null,
     metadata: {
       provider: "tmdb",
       external_id: "movie/1",
@@ -423,6 +424,13 @@ describe("Browse, My List, Settings", () => {
       "GET /settings": {
         body: {
           featured_enabled: true,
+          next_episode_countdown_seconds: 10,
+          conversion: {
+            enabled: true,
+            ffmpeg_found: true,
+            default_profile: "720p",
+            max_sessions: 1,
+          },
           torrent_engine: {
             version: "2.1.1.0",
             running: false,
@@ -447,6 +455,13 @@ describe("Browse, My List, Settings", () => {
       "PATCH /settings": {
         body: {
           featured_enabled: false,
+          next_episode_countdown_seconds: 10,
+          conversion: {
+            enabled: true,
+            ffmpeg_found: true,
+            default_profile: "720p",
+            max_sessions: 1,
+          },
           metadata_providers: [],
           torrent_engine: {
             version: "2.1.1.0",
@@ -472,12 +487,19 @@ describe("Browse, My List, Settings", () => {
     renderAt("/settings");
     expect(await screen.findByText("Not set up")).toBeVisible();
     expect(await screen.findByText("libtorrent 2.1.1.0")).toBeVisible();
-    expect(screen.getByText(/Converting unsupported formats/)).toBeVisible();
+    expect(screen.getByText(/Image-based subtitles/)).toBeVisible();
+    expect(screen.getByText("On, 720p by default, 1 at a time")).toBeVisible();
     expect(screen.getByText(/No peer connections are open/)).toBeVisible();
     await userEvent.click(screen.getByRole("checkbox", { name: /featured title/i }));
     await waitFor(() =>
       expect(calls.find((c) => c.key === "PATCH /settings")?.body).toEqual({
         featured_enabled: false,
+      }),
+    );
+    await userEvent.selectOptions(screen.getByLabelText("Next episode countdown"), "0");
+    await waitFor(() =>
+      expect(calls.filter((c) => c.key === "PATCH /settings").at(-1)?.body).toEqual({
+        next_episode_countdown_seconds: 0,
       }),
     );
   });

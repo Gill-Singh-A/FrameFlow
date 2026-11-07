@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import { nextUpLead } from "../src/features/player/NextEpisode";
 import { describe, expect, it } from "vitest";
 import { ApiError, api, query } from "../src/api/client";
 import { Artwork } from "../src/components/Artwork";
@@ -81,5 +82,13 @@ describe("Artwork", () => {
   it("uses the placeholder when there is no artwork", () => {
     render(<Artwork src={null} title="Metropolis" />);
     expect(screen.getByText("Metropolis")).toBeInTheDocument();
+  });
+});
+
+describe("nextUpLead", () => {
+  it("is 30 seconds for an episode and shrinks for short videos", () => {
+    expect(nextUpLead(48 * 60)).toBe(30);
+    expect(nextUpLead(120)).toBe(18);
+    expect(nextUpLead(24)).toBe(5);
   });
 });

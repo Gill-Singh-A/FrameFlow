@@ -26,6 +26,17 @@ const session = (overrides: Partial<PlaybackSession> = {}): PlaybackSession => (
   resume_position_seconds: null,
   buffer: { buffered_bytes: 0, buffered_seconds: 0, startup_bytes: 100, startup_progress: 0.4 },
   network: { peers: 3, seeds: 1, download_rate: 2_500_000, upload_rate: 0, downloaded_bytes: 0 },
+  delivery: {
+    mode: "direct" as const,
+    state: "direct" as const,
+    message: null,
+    profile: null,
+    audio_stream: null,
+    generation: 0,
+    playlist_url: null,
+    converting: null,
+    converted_until_seconds: null,
+  },
   started_at: "2026-11-03T00:00:00Z",
   ...overrides,
 });
@@ -85,6 +96,7 @@ const detail = (): MediaDetail => ({
   age_rating: null,
   rating: null,
   seasons: [],
+  up_next: null,
   metadata: { provider: "tmdb", external_id: "movie/1", confidence: 1, attribution: null },
 });
 
@@ -117,13 +129,13 @@ describe("Play on the title page", () => {
     expect(screen.queryByRole("button", { name: /^play/i })).not.toBeInTheDocument();
   });
 
-  it("explains a format that needs conversion instead of offering Play", async () => {
+  it("offers Play for a format that needs conversion, and says so", async () => {
     const avi = source();
     avi.files = avi.files.map((f) => ({ ...f, playability: "needs_transcode", path: "film.avi" }));
     stubApi({ [`GET /media/${MEDIA}`]: { body: detail() }, "GET /sources": sourcesPage(avi) });
     renderAt(`/title/${MEDIA}`);
-    expect(await screen.findByText(/needs conversion/)).toBeVisible();
-    expect(screen.queryByRole("button", { name: /^play/i })).not.toBeInTheDocument();
+    expect(await screen.findByText(/converts it while you watch/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Play Sherlock Jr." })).toBeVisible();
   });
 
   it("starts a session and opens the player", async () => {
@@ -265,15 +277,25 @@ describe("Player", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("stream failed");
   });
 
-  it("explains an unsupported codec", async () => {
-    openPlayer(session({ status: "ready" }));
+  it("switches to conversion when the browser rejects the codec", async () => {
+    const converted = session({
+      status: "ready",
+      delivery: { ...session().delivery, mode: "hls", state: "preparing", generation: 1 },
+    });
+    const calls = openPlayer(session({ status: "ready" }), {
+      [`POST /playback/sessions/${ID}/delivery`]: { body: converted },
+    });
     renderAt(`/watch/${ID}`);
     const video = (await screen.findByLabelText("film.mp4")) as HTMLVideoElement;
+    await waitFor(() => expect(video.getAttribute("src")).toContain("/stream"));
     Object.defineProperty(video, "error", {
       value: { code: 4 }, // MEDIA_ERR_SRC_NOT_SUPPORTED
     });
     fireEvent(video, new Event("error"));
-    expect(await screen.findByRole("alert")).toHaveTextContent("can't play this file's format");
+    expect(await screen.findByText(/so Lantern is converting it/)).toBeVisible();
+    expect(calls.find((c) => c.key === `POST /playback/sessions/${ID}/delivery`)?.body).toEqual({
+      mode: "hls",
+    });
   });
 
   it("keeps statistics off until asked, and Escape hides them", async () => {

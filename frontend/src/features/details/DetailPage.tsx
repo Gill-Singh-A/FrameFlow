@@ -12,7 +12,7 @@ import { MyListButton } from "../../components/MyListButton";
 import { ErrorState, EmptyState } from "../../components/States";
 import { languageName, longDate, runtime, typeLabel } from "../../components/format";
 import { PlayButton } from "../player/PlayButton";
-import { movieTarget, unplayableReason } from "../player/playback";
+import { episodeTarget, movieTarget, needsConversion } from "../player/playback";
 import { SourcesPanel } from "../sources/SourcesPanel";
 import { MatchDialog } from "./MatchDialog";
 import { SeasonPanel } from "./SeasonPanel";
@@ -110,9 +110,20 @@ function Detail({ item }: { item: MediaDetail }) {
   const [matching, setMatching] = useState(false);
   const [removing, setRemoving] = useState(false);
   const sources = useSources(item.id).data?.items ?? [];
-  const target = item.media_type === "series" ? null : movieTarget(sources);
-  const unplayable = item.media_type === "series" ? null : unplayableReason(sources);
-  const resuming = (item.progress?.position_seconds ?? 0) > 5;
+  const upNext = item.media_type === "series" ? item.up_next : null;
+  const target =
+    item.media_type === "series"
+      ? upNext
+        ? episodeTarget(sources, upNext.episode_id)
+        : null
+      : movieTarget(sources);
+  const resuming =
+    item.media_type === "series"
+      ? Boolean(upNext?.resume)
+      : (item.progress?.position_seconds ?? 0) > 5;
+  const playLabel = upNext
+    ? `${resuming ? "Resume" : "Play"} ${upNext.label}${upNext.title ? `: ${upNext.title}` : ""}`
+    : `${resuming ? "Resume" : "Play"} ${item.title}`;
   const numberedSeasons = item.seasons.filter((s) => s.season_number > 0).length;
   const facts = [
     typeLabel(item),
@@ -181,7 +192,8 @@ function Detail({ item }: { item: MediaDetail }) {
                 <PlayButton
                   target={target}
                   resume={resuming}
-                  label={`${resuming ? "Resume" : "Play"} ${item.title}`}
+                  label={playLabel}
+                  caption={upNext ? upNext.label : undefined}
                 />
               )}
               <MyListButton id={item.id} inList={item.in_my_list} title={item.title} />
@@ -195,7 +207,17 @@ function Detail({ item }: { item: MediaDetail }) {
           </div>
         </div>
 
-        {unplayable && !target && <p className="text-sm text-muted">{unplayable}</p>}
+        {upNext && !target && (
+          <p className="text-sm text-muted">
+            Up next is {upNext.label}
+            {upNext.title ? `: ${upNext.title}` : ""}. No source has it yet.
+          </p>
+        )}
+        {target && needsConversion(target) && (
+          <p className="text-sm text-muted">
+            This browser can't play the file directly, so Lantern converts it while you watch.
+          </p>
+        )}
         {item.progress && (
           <div className="max-w-md">
             <ProgressBar fraction={item.progress.fraction} />

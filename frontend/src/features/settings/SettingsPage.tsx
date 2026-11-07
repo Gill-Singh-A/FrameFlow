@@ -79,6 +79,46 @@ export function SettingsPage() {
             )}
           </Section>
 
+          <Section title="Playback">
+            <label className="flex items-center justify-between gap-4 text-sm">
+              <span>
+                <span className="block font-medium">Next episode</span>
+                <span className="text-muted">
+                  How long to count down before the next episode starts. Off waits for you.
+                </span>
+              </span>
+              <select
+                aria-label="Next episode countdown"
+                className="rounded bg-raised px-2 py-1"
+                value={data.next_episode_countdown_seconds}
+                disabled={update.isPending}
+                onChange={(event) =>
+                  update.mutate({ next_episode_countdown_seconds: Number(event.target.value) })
+                }
+              >
+                {[0, 5, 10, 15, 30].map((seconds) => (
+                  <option key={seconds} value={seconds}>
+                    {seconds === 0 ? "Off" : `${seconds} seconds`}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <dl className="mt-4 grid grid-cols-2 gap-2 text-sm">
+              <dt className="text-muted">Conversion</dt>
+              <dd>
+                {!data.conversion.enabled
+                  ? "Turned off (TRANSCODE_ENABLED=false)"
+                  : !data.conversion.ffmpeg_found
+                    ? "Unavailable: FFmpeg was not found"
+                    : `On, ${data.conversion.default_profile} by default, ${data.conversion.max_sessions} at a time`}
+              </dd>
+            </dl>
+            <p className="mt-2 text-xs text-faint">
+              Files this browser can't play are converted on this server while you watch. Choosing
+              another audio track or subtitles inside the file also uses conversion.
+            </p>
+          </Section>
+
           <Section title="Sources">
             <p className="mb-3 text-sm text-muted">
               Torrent files, magnet links, and open catalogs you have added.
@@ -132,8 +172,9 @@ export function SettingsPage() {
 
       <Section title="Not available yet">
         <p className="text-sm text-muted">
-          Converting unsupported formats, choosing subtitles or audio tracks, and switching sources
-          during playback aren't available yet. Files the browser can't play directly won't play.
+          Image-based subtitles (such as PGS and VobSub) can't be shown, and conversion uses the CPU
+          only: hardware encoders aren't used. Intro and credit skipping isn't offered, because
+          files and metadata don't mark them reliably.
         </p>
       </Section>
     </div>

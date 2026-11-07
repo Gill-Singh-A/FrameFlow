@@ -23,7 +23,13 @@ export function ProgressBar({ fraction }: { fraction: number }) {
 export function MediaCard({ item, className = "" }: { item: Card; className?: string }) {
   const toggle = useToggleMyList();
   const to = `/title/${item.id}`;
-  const subtitle = [typeLabel(item), item.year].filter(Boolean).join(" · ");
+  // Continue Watching names the episode: the one to resume, or the next one.
+  const episode = item.episode_label
+    ? `${item.is_up_next ? "Up next: " : ""}${item.episode_label}${
+        item.episode_title ? ` · ${item.episode_title}` : ""
+      }`
+    : null;
+  const subtitle = episode ?? [typeLabel(item), item.year].filter(Boolean).join(" · ");
 
   return (
     <article className={`group/card relative ${className}`}>

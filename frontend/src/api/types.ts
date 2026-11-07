@@ -19,6 +19,11 @@ export interface Card {
   backdrop_url: string | null;
   in_my_list: boolean;
   progress: Progress | null;
+  // Continue Watching: the episode to resume, or the next one when is_up_next.
+  episode_id?: string | null;
+  episode_label?: string | null;
+  episode_title?: string | null;
+  is_up_next?: boolean;
 }
 
 export interface MediaRail {
@@ -81,12 +86,23 @@ export interface MediaDetail extends Card {
   age_rating: string | null;
   rating: { value: number; scale: number; source: string; retrieved_at: string | null } | null;
   seasons: Season[];
+  up_next: UpNext | null;
   metadata: {
     provider: string | null;
     external_id: string | null;
     confidence: number | null;
     attribution: string | null;
   };
+}
+
+export interface UpNext {
+  episode_id: string;
+  season_number: number;
+  episode_number: number;
+  label: string;
+  title: string | null;
+  resume: boolean;
+  position_seconds: number;
 }
 
 export interface SearchResult {
@@ -144,8 +160,15 @@ export interface ProviderInfo {
 
 export interface AppSettings {
   featured_enabled: boolean;
+  next_episode_countdown_seconds: number;
   metadata_providers: ProviderInfo[];
   torrent_engine: TorrentEngineInfo;
+  conversion: {
+    enabled: boolean;
+    ffmpeg_found: boolean;
+    default_profile: string;
+    max_sessions: number;
+  };
 }
 
 export interface Ready {
@@ -271,7 +294,33 @@ export interface PlaybackSession {
     upload_rate: number;
     downloaded_bytes: number;
   };
+  delivery: Delivery;
   started_at: string;
+}
+
+export type ProfileId = "1080p" | "720p" | "480p";
+
+export interface Delivery {
+  mode: "direct" | "hls";
+  state: "direct" | "preparing" | "ready" | "failed";
+  message: string | null;
+  profile: ProfileId | null;
+  audio_stream: number | null;
+  generation: number;
+  playlist_url: string | null;
+  converting: "idle" | "running" | "paused" | "finished" | "failed" | null;
+  converted_until_seconds: number | null;
+}
+
+export interface NextEpisode {
+  episode_id: string;
+  label: string;
+  title: string | null;
+  still_url: string | null;
+  available: boolean;
+  source_id: string | null;
+  source_name: string | null;
+  file_index: number | null;
 }
 
 export interface SourceHealth {
@@ -289,6 +338,7 @@ export interface SubtitleTrack {
   language: string | null;
   label: string;
   available: boolean;
+  requires_conversion: boolean;
   url: string | null;
   reason: string | null;
 }
@@ -311,6 +361,9 @@ export interface Tracks {
     channels: number | null;
     default: boolean;
   }[];
-  audio_switching: "single" | "needs_transcode";
+  audio_switching: "single" | "conversion" | "unavailable";
   subtitles: SubtitleTrack[];
+  direct_play: { mime: string | null; reason: string | null } | null;
+  conversion_available: boolean;
+  qualities: { id: ProfileId; label: string; height: number }[];
 }

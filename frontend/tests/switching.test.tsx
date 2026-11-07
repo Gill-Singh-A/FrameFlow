@@ -77,6 +77,17 @@ const session = (id: string, src: string, overrides: Partial<PlaybackSession> = 
   resume_position_seconds: null,
   buffer: { buffered_bytes: 1, buffered_seconds: 1, startup_bytes: 1, startup_progress: 1 },
   network: { peers: 2, seeds: 1, download_rate: 500_000, upload_rate: 0, downloaded_bytes: 1 },
+  delivery: {
+    mode: "direct" as const,
+    state: "direct" as const,
+    message: null,
+    profile: null,
+    audio_stream: null,
+    generation: 0,
+    playlist_url: null,
+    converting: null,
+    converted_until_seconds: null,
+  },
   started_at: "2026-11-03T00:00:00Z",
   ...overrides,
 });
@@ -89,6 +100,9 @@ const tracks = (overrides: Partial<Tracks> = {}): Tracks => ({
   audio: [{ index: 1, codec: "aac", language: "eng", title: null, channels: 2, default: true }],
   audio_switching: "single",
   subtitles: [],
+  direct_play: { mime: 'video/mp4; codecs="avc1.64001e, mp4a.40.2"', reason: null },
+  conversion_available: true,
+  qualities: [{ id: "480p", label: "480p", height: 480 }],
   ...overrides,
 });
 
@@ -114,7 +128,11 @@ describe("alternatives", () => {
       ],
       current,
     );
-    expect(options.map((o) => [o.source.id, o.file.index])).toEqual([[B, 0]]);
+    // A file that needs conversion is still an alternative: it plays converted.
+    expect(options.map((o) => [o.source.id, o.file.index])).toEqual([
+      [B, 0],
+      ["e0000000-0000-4000-8000-000000000000", 0],
+    ]);
   });
 
   it("describes health from real playback only", () => {
@@ -275,7 +293,7 @@ describe("Switching sources in the player", () => {
 });
 
 describe("Subtitles and audio", () => {
-  it("lists external tracks, marks embedded ones unavailable, and renders <track>", async () => {
+  it("lists tracks, explains unusable ones, and renders <track>", async () => {
     openOld({
       [`GET /playback/sessions/${OLD}/tracks`]: {
         body: tracks({
@@ -290,7 +308,7 @@ describe("Subtitles and audio", () => {
               default: false,
             },
           ],
-          audio_switching: "needs_transcode",
+          audio_switching: "conversion",
           subtitles: [
             {
               id: "abcdef012345",
@@ -298,6 +316,7 @@ describe("Subtitles and audio", () => {
               language: "en",
               label: "English",
               available: true,
+              requires_conversion: false,
               url: `/api/v1/playback/sessions/${OLD}/subtitles/abcdef012345.vtt?token=t`,
               reason: null,
             },
@@ -307,8 +326,9 @@ describe("Subtitles and audio", () => {
               language: "ger",
               label: "German",
               available: false,
+              requires_conversion: true,
               url: null,
-              reason: "Subtitles inside the video file need conversion, which isn't available yet.",
+              reason: "Image-based subtitles can't be shown in the browser.",
             },
           ],
         }),
@@ -323,13 +343,14 @@ describe("Subtitles and audio", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Subtitles and audio" }));
     const menu = screen.getByRole("dialog", { name: "Subtitles and audio" });
-    expect(within(menu).getByRole("radio", { name: /English/ })).toBeEnabled();
-    expect(within(menu).getByRole("radio", { name: /German/ })).toBeDisabled();
-    expect(within(menu).getByText(/need conversion/)).toBeVisible();
+    const subtitleGroup = within(menu).getByRole("radiogroup", { name: "Subtitle track" });
+    expect(within(subtitleGroup).getByRole("radio", { name: /English/ })).toBeEnabled();
+    expect(within(subtitleGroup).getByRole("radio", { name: /German/ })).toBeDisabled();
+    expect(within(menu).getByText(/Image-based subtitles/)).toBeVisible();
     expect(within(menu).getByText("Commentary", { exact: false })).toBeVisible();
-    expect(within(menu).getByText(/Choosing another audio track needs conversion/)).toBeVisible();
+    expect(within(menu).getByText(/choosing another one switches to/)).toBeVisible();
 
-    await userEvent.click(within(menu).getByRole("radio", { name: /English/ }));
+    await userEvent.click(within(subtitleGroup).getByRole("radio", { name: /English/ }));
     expect(within(menu).getByText("+0.00s".replace("+", ""))).toBeVisible();
     await userEvent.click(within(menu).getByRole("button", { name: "Show subtitles later" }));
     expect(within(menu).getByText("+0.25s")).toBeVisible();

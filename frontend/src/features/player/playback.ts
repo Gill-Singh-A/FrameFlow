@@ -1,5 +1,5 @@
 import { api } from "../../api/client";
-import type { PlaybackSession, Source, SourceFile } from "../../api/types";
+import type { PlaybackSession, ProfileId, Source, SourceFile } from "../../api/types";
 
 const TOKEN_KEY = (id: string) => `lantern.playback.${id}`;
 
@@ -20,6 +20,7 @@ export function recallToken(id: string): string | null {
   }
 }
 
+/** Whether the browser should open the file itself. Otherwise Lantern converts it. */
 export function browserCanPlay(file: Pick<SourceFile, "content_type" | "playability">): boolean {
   if (file.playability === "needs_transcode") return false;
   if (file.playability === "direct") return true;
@@ -39,42 +40,50 @@ function usable(source: Source): boolean {
   );
 }
 
-/** The best playable file for a title: a selected video first, then the largest. */
+/** The best file for a title: a selected video first, then the largest. */
 export function movieTarget(sources: Source[]): PlayTarget | null {
+  const candidates: PlayTarget[] = [];
   for (const source of sources.filter(usable)) {
-    const videos = source.files.filter((f) => f.media_kind === "video" && browserCanPlay(f));
+    const videos = source.files.filter((f) => f.media_kind === "video");
     const chosen =
       videos.find((f) => f.is_selected) ??
       videos.toSorted((a, b) => b.size_bytes - a.size_bytes)[0];
-    if (chosen) return { source, file: chosen };
+    if (chosen) candidates.push({ source, file: chosen });
   }
-  return null;
+  // A file the browser plays directly wins; otherwise one that plays through conversion.
+  return candidates.find((c) => browserCanPlay(c.file)) ?? candidates[0] ?? null;
 }
 
 export function episodeTarget(sources: Source[], episodeId: string): PlayTarget | null {
+  const candidates: PlayTarget[] = [];
   for (const source of sources.filter(usable)) {
-    const file = source.files.find(
-      (f) => f.episode_id === episodeId && f.media_kind === "video" && browserCanPlay(f),
-    );
-    if (file) return { source, file };
+    const file = source.files.find((f) => f.episode_id === episodeId && f.media_kind === "video");
+    if (file) candidates.push({ source, file });
   }
-  return null;
+  return candidates.find((c) => browserCanPlay(c.file)) ?? candidates[0] ?? null;
 }
 
-export function unplayableReason(sources: Source[]): string | null {
-  const files = sources
-    .filter(usable)
-    .flatMap((s) => s.files.filter((f) => f.media_kind === "video"));
-  if (files.length > 0 && files.every((f) => !browserCanPlay(f))) {
-    return "This file's format needs conversion, which Lantern can't do yet.";
-  }
-  return null;
+export function needsConversion(target: PlayTarget): boolean {
+  return !browserCanPlay(target.file);
 }
 
-export function startSession(target: PlayTarget): Promise<PlaybackSession> {
+export interface StartOptions {
+  position_seconds?: number;
+  delivery?: "auto" | "direct" | "hls";
+  profile?: ProfileId | null;
+}
+
+export function startSession(
+  target: PlayTarget,
+  options: StartOptions = {},
+): Promise<PlaybackSession> {
   return api<PlaybackSession>("/playback/sessions", {
     method: "POST",
-    body: JSON.stringify({ source_id: target.source.id, file_index: target.file.index }),
+    body: JSON.stringify({
+      source_id: target.source.id,
+      file_index: target.file.index,
+      ...options,
+    }),
   });
 }
 

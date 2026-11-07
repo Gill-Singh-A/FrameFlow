@@ -1,6 +1,6 @@
 import { Captions, Minus, Plus, X } from "lucide-react";
 import { useState } from "react";
-import type { Tracks } from "../../api/types";
+import type { Delivery, Tracks } from "../../api/types";
 import { languageName } from "../../components/format";
 
 export type CueSize = "small" | "medium" | "large";
@@ -13,8 +13,13 @@ export function SubtitleMenu({
   onDelay,
   size,
   onSize,
+  delivery,
+  onAudio,
 }: {
   tracks: Tracks | undefined;
+  delivery: Delivery | undefined;
+  /** Picks an audio track by its position among the file's audio tracks. */
+  onAudio: (position: number) => void;
   selected: string | null;
   onSelect: (id: string | null) => void;
   delay: number;
@@ -25,6 +30,13 @@ export function SubtitleMenu({
   const [open, setOpen] = useState(false);
   const subtitles = tracks?.subtitles ?? [];
   const audio = tracks?.audio ?? [];
+  const converting = delivery?.mode === "hls";
+  const defaultAudio = Math.max(
+    audio.findIndex((track) => track.default),
+    0,
+  );
+  const playingAudio = converting ? (delivery?.audio_stream ?? defaultAudio) : defaultAudio;
+  const canChooseAudio = tracks?.audio_switching === "conversion";
 
   return (
     <>
@@ -50,8 +62,16 @@ export function SubtitleMenu({
             </button>
           </div>
           <div role="radiogroup" aria-label="Subtitle track" className="space-y-1">
-            {[{ id: null, label: "Off", available: true, reason: null }, ...subtitles].map(
-              (track) => (
+            {[
+              { id: null, label: "Off", available: true, reason: null, requires_conversion: false },
+              ...subtitles,
+            ].map((track) => {
+              const note =
+                track.reason ??
+                (track.requires_conversion && !converting
+                  ? "Shown through conversion; choosing it switches playback."
+                  : null);
+              return (
                 <label
                   key={track.id ?? "off"}
                   className={`flex items-start gap-2 rounded-lg p-2 ${
@@ -72,13 +92,11 @@ export function SubtitleMenu({
                         ? languageName(track.language)
                         : track.label}
                     </span>
-                    {track.reason && (
-                      <span className="block text-xs text-faint">{track.reason}</span>
-                    )}
+                    {note && <span className="block text-xs text-faint">{note}</span>}
                   </span>
                 </label>
-              ),
-            )}
+              );
+            })}
             {tracks?.probe !== "ready" && tracks?.probe !== "failed" && (
               <p className="p-2 text-xs text-faint">Looking for tracks inside the file…</p>
             )}
@@ -137,21 +155,38 @@ export function SubtitleMenu({
                 {tracks?.probe === "failed" ? "The audio tracks couldn't be read." : "One track."}
               </p>
             )}
-            {audio.map((track, position) => (
-              <p key={track.index} className="flex justify-between gap-2">
-                <span>
-                  {languageName(track.language ?? "", `Track ${position + 1}`)}
-                  {track.title && <span className="text-faint"> · {track.title}</span>}
-                </span>
-                <span className="text-xs text-faint">
-                  {position === 0 ? "Playing" : ""} {track.codec}
-                </span>
-              </p>
-            ))}
-            {tracks?.audio_switching === "needs_transcode" && (
+            <div role="radiogroup" aria-label="Audio track" className="space-y-1">
+              {audio.map((track, position) => (
+                <label
+                  key={track.index}
+                  className={`flex items-start gap-2 rounded-lg p-2 ${
+                    canChooseAudio ? "hover:bg-raised" : ""
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="audio"
+                    className="mt-0.5 accent-glow"
+                    checked={playingAudio === position}
+                    disabled={!canChooseAudio}
+                    onChange={() => onAudio(position)}
+                  />
+                  <span className="flex-1">
+                    {languageName(track.language ?? "", `Track ${position + 1}`)}
+                    {track.title && <span className="text-faint"> · {track.title}</span>}
+                  </span>
+                  <span className="text-xs text-faint">{track.codec}</span>
+                </label>
+              ))}
+            </div>
+            {canChooseAudio && !converting && (
               <p className="text-xs text-faint">
-                Choosing another audio track needs conversion, which isn't available yet. The first
-                track plays.
+                Browsers play only the first track, so choosing another one switches to conversion.
+              </p>
+            )}
+            {tracks?.audio_switching === "unavailable" && (
+              <p className="text-xs text-faint">
+                Choosing another audio track needs conversion, which is turned off.
               </p>
             )}
           </div>

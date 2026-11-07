@@ -137,7 +137,7 @@ export function useConfirmMatch(id: string) {
 export function useUpdateSettings() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (body: { featured_enabled: boolean }) =>
+    mutationFn: (body: { featured_enabled?: boolean; next_episode_countdown_seconds?: number }) =>
       api<AppSettings>("/settings", { method: "PATCH", body: JSON.stringify(body) }),
     onSuccess: (settings) => {
       client.setQueryData(["settings"], settings);

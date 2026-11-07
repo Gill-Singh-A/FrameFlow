@@ -11,14 +11,18 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import { ApiError, api } from "../../api/client";
+import { useSettings } from "../../api/hooks";
 import type { PlaybackSession } from "../../api/types";
 import { Button } from "../../components/Button";
 import { Modal } from "../../components/Modal";
 import { bytes } from "../sources/SourceCard";
+import { attachHls, canPlayDirectly } from "./hls";
+import { NextEpisodeCard, nextUpLead, useNextEpisode } from "./NextEpisode";
 import { clock, rate, recallToken, rememberToken, sessionCall } from "./playback";
+import { type QualityChoice, QualityMenu } from "./QualityMenu";
 import { type Alternative, SourceSwitcher, healthLine, useAlternatives } from "./SourceSwitcher";
 import { type CueSize, SubtitleMenu } from "./SubtitleMenu";
 import { useTracks } from "./tracks";
@@ -30,7 +34,17 @@ const VOLUME_KEY = "lantern.volume";
 // MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED, without relying on the global existing.
 const MEDIA_ERR_SRC_NOT_SUPPORTED = 4;
 const MEDIA_ERR_NETWORK = 2;
+const MEDIA_ERR_DECODE = 3;
 const MAX_RECONNECTS = 3;
+// How long to wait for the file's streams to be read before trying direct play anyway.
+const PROBE_WAIT_MS = 5000;
+const CUE_REFRESH_MS = 10_000;
+
+interface DeliveryChange {
+  mode: "direct" | "hls";
+  profile?: string | null;
+  audio_stream?: number | null;
+}
 
 function storedVolume(): number {
   try {
@@ -57,6 +71,22 @@ function useSession(id: string, token: string | null) {
 
 function StartupScreen({ session }: { session: PlaybackSession | undefined }) {
   const progress = Math.round((session?.buffer.startup_progress ?? 0) * 100);
+  const converting =
+    session?.delivery.mode === "hls" &&
+    (session.status === "ready" || session.status === "rebuffering");
+  if (converting) {
+    return (
+      <div className="absolute inset-0 grid place-items-center">
+        <div role="status" className="flex flex-col items-center gap-4 text-center">
+          <LoaderCircle aria-hidden className="size-10 animate-spin text-glow" />
+          <p className="font-display text-xl">Preparing conversion…</p>
+          <p className="max-w-sm text-xs text-faint">
+            This browser can't play the file as it is, so Lantern converts it while you watch.
+          </p>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="absolute inset-0 grid place-items-center">
       <div role="status" className="flex flex-col items-center gap-4 text-center">
@@ -132,7 +162,16 @@ function Stats({ session }: { session: PlaybackSession }) {
     ],
     ["File", session.file_name],
     ["Source", session.source_name],
-    ["Mode", "Direct play"],
+    [
+      "Mode",
+      session.delivery.mode === "hls"
+        ? `Converted ${session.delivery.profile ?? ""}${
+            session.delivery.converted_until_seconds !== null
+              ? `, ready to ${clock(session.delivery.converted_until_seconds)}`
+              : ""
+          }${session.delivery.converting === "paused" ? " (paused, far enough ahead)" : ""}`
+        : "Direct play",
+    ],
   ];
   return (
     <dl
@@ -166,7 +205,16 @@ export function PlayerPage() {
   const lastReport = useRef(0);
   const stopped = useRef(false);
   const hideTimer = useRef<number | undefined>(undefined);
-  const [attached, setAttached] = useState(false);
+  const [attachedKey, setAttachedKey] = useState<string | null>(null);
+  const attached = attachedKey !== null;
+  const detachRef = useRef<(() => void) | null>(null);
+  const attachRun = useRef(0);
+  const resumeAt = useRef<number | null>(null);
+  const negotiated = useRef(false);
+  const startingNext = useRef(false);
+  const [ended, setEnded] = useState(false);
+  const [nextDismissed, setNextDismissed] = useState(false);
+  const [cueVersion, setCueVersion] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [time, setTime] = useState(0);
@@ -189,8 +237,23 @@ export function PlayerPage() {
   const [cueSize, setCueSize] = useState<CueSize>("medium");
   const cueTimes = useRef(new WeakMap<TextTrackCue, [number, number]>());
   const ready = data?.status === "ready" || data?.status === "rebuffering";
-  const tracks = useTracks(id, token, ready).data;
+  const tracksQuery = useTracks(id, token, ready);
+  const tracks = tracksQuery.data;
+  const [probeWaitOver, setProbeWaitOver] = useState(false);
+  const probeSettled =
+    tracks?.probe === "ready" || tracks?.probe === "failed" || tracksQuery.isError || probeWaitOver;
   const options = useAlternatives(data);
+  const nextEpisode = useNextEpisode(data).data;
+  const countdown = useSettings().data?.next_episode_countdown_seconds ?? 10;
+  const converting = data?.delivery.mode === "hls";
+  const selectedTrack = tracks?.subtitles.find((track) => track.id === subtitle);
+  const directPossible = useMemo(
+    () =>
+      data?.playability === "needs_transcode"
+        ? false
+        : canPlayDirectly(tracks, document.createElement("video")),
+    [data?.playability, tracks],
+  );
 
   const report = useCallback(
     (force = false): Promise<unknown> => {
@@ -307,22 +370,163 @@ export function PlayerPage() {
     return () => window.removeEventListener("pagehide", onHide);
   }, [report]);
 
-  // The stream is attached only once the startup buffer is ready.
+  const changeDelivery = useCallback(
+    async (body: DeliveryChange, note: string | null) => {
+      const element = video.current;
+      if (element && attachedKey) resumeAt.current = element.currentTime;
+      try {
+        const next = await api<PlaybackSession>(`/playback/sessions/${id}/delivery`, {
+          method: "POST",
+          headers: { "X-Playback-Token": token ?? "" },
+          body: JSON.stringify(body),
+        });
+        queryClient.setQueryData(["playback", id], next);
+        if (note) setNotice(note);
+      } catch (error) {
+        setNotice(error instanceof ApiError ? error.message : "That change didn't work.");
+      }
+    },
+    [attachedKey, id, queryClient, token],
+  );
+
+  // The stream is attached only once the startup buffer is ready. A direct session
+  // first asks the browser whether it can play the probed codecs; if it can't, the
+  // session switches to conversion before anything is attached.
+  const wantKey = !data
+    ? null
+    : data.delivery.mode === "hls"
+      ? data.delivery.state === "ready"
+        ? `hls:${data.delivery.generation}`
+        : null
+      : "direct";
   useEffect(() => {
     const element = video.current;
-    if (!element || !data || attached) return;
-    if (data.status !== "ready" && data.status !== "rebuffering") return;
-    // Attaching the media source is a one-time sync with the video element.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setAttached(true);
-    element.src = data.stream_url;
-    element.volume = volume;
-    if (data.resume_position_seconds) {
-      element.currentTime = data.resume_position_seconds;
-      lastGoodTime.current = data.resume_position_seconds;
+    if (!element || !data || !ready) return;
+    if (data.delivery.mode === "direct" && !negotiated.current) {
+      if (!probeSettled) return;
+      negotiated.current = true;
+      if (canPlayDirectly(tracks, element) === false && tracks?.conversion_available) {
+        void changeDelivery(
+          { mode: "hls" },
+          "This browser can't play this file directly, so Lantern is converting it.",
+        );
+        return;
+      }
     }
-    void element.play().catch(() => setPlaying(false));
-  }, [attached, data, volume]);
+    if (!wantKey || wantKey === attachedKey) return;
+    const at = resumeAt.current ?? data.resume_position_seconds ?? 0;
+    attachRun.current += 1;
+    const run = attachRun.current;
+    detachRef.current?.();
+    detachRef.current = null;
+    // Attaching a media source is a one-time sync with the video element per delivery.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setAttachedKey(wantKey);
+    lastGoodTime.current = at;
+    element.volume = volume;
+    if (wantKey === "direct") {
+      element.src = data.stream_url;
+      if (at) element.currentTime = at;
+      void element.play().catch(() => setPlaying(false));
+      return;
+    }
+    void attachHls(element, data.delivery.playlist_url ?? "", at, {
+      onFatal: setMediaError,
+      onStale: () => void session.refetch(),
+    }).then((detach) => {
+      if (attachRun.current !== run) {
+        detach();
+        return;
+      }
+      detachRef.current = detach;
+      void element.play().catch(() => setPlaying(false));
+    });
+  }, [attachedKey, changeDelivery, data, probeSettled, ready, session, tracks, volume, wantKey]);
+
+  // Direct play does not wait forever for the probe: the browser can simply try.
+  useEffect(() => {
+    if (!ready || probeWaitOver) return;
+    const timer = window.setTimeout(() => setProbeWaitOver(true), PROBE_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [probeWaitOver, ready]);
+
+  useEffect(
+    () => () => {
+      attachRun.current += 1;
+      detachRef.current?.();
+    },
+    [],
+  );
+
+  // Cues from subtitles inside the file grow as conversion moves on, so reload them.
+  useEffect(() => {
+    if (!converting || selectedTrack?.kind !== "embedded") return;
+    const timer = window.setInterval(() => setCueVersion((v) => v + 1), CUE_REFRESH_MS);
+    return () => window.clearInterval(timer);
+  }, [converting, selectedTrack?.kind]);
+
+  const selectSubtitle = useCallback(
+    (trackId: string | null) => {
+      setSubtitle(trackId);
+      const track = tracks?.subtitles.find((t) => t.id === trackId);
+      if (track?.requires_conversion && data?.delivery.mode === "direct") {
+        void changeDelivery(
+          { mode: "hls" },
+          "Switching to converted playback to show subtitles from inside the file.",
+        );
+      }
+    },
+    [changeDelivery, data?.delivery.mode, tracks],
+  );
+
+  const selectAudio = useCallback(
+    (position: number) => {
+      void changeDelivery(
+        { mode: "hls", audio_stream: position, profile: data?.delivery.profile },
+        data?.delivery.mode === "direct"
+          ? "Switching to converted playback to change the audio track."
+          : null,
+      );
+    },
+    [changeDelivery, data?.delivery.mode, data?.delivery.profile],
+  );
+
+  const selectQuality = useCallback(
+    (choice: QualityChoice) => {
+      void changeDelivery(
+        choice === "direct"
+          ? { mode: "direct" }
+          : { mode: "hls", profile: choice, audio_stream: data?.delivery.audio_stream },
+        null,
+      );
+    },
+    [changeDelivery, data?.delivery.audio_stream],
+  );
+
+  // The next episode starts after this session has fully stopped, so its conversion
+  // slot and torrent session are free.
+  const playNext = useCallback(async () => {
+    if (!nextEpisode?.available || nextEpisode.source_id === null || !token) return;
+    if (startingNext.current) return;
+    startingNext.current = true;
+    stopped.current = true;
+    await report(true);
+    await sessionCall(id, token, "", "DELETE");
+    try {
+      const next = await api<PlaybackSession>("/playback/sessions", {
+        method: "POST",
+        body: JSON.stringify({
+          source_id: nextEpisode.source_id,
+          file_index: nextEpisode.file_index,
+        }),
+      });
+      goTo(next, `Playing ${nextEpisode.label}.`);
+    } catch (error) {
+      setMediaError(
+        error instanceof ApiError ? error.message : "The next episode could not start.",
+      );
+    }
+  }, [goTo, id, nextEpisode, report, token]);
 
   useEffect(() => {
     const onChange = () => setFullscreen(document.fullscreenElement !== null);
@@ -420,7 +624,12 @@ export function PlayerPage() {
 
   const failed = session.error instanceof ApiError ? session.error : null;
   const starting =
-    !attached && (!data || data.status === "buffering" || data.status === "starting");
+    !attached &&
+    (!data ||
+      data.status === "buffering" ||
+      data.status === "starting" ||
+      (data.delivery.mode === "hls" && data.delivery.state === "preparing") ||
+      ready);
   const stalled = attached && (waiting || reconnecting || data?.status === "rebuffering");
   const problem = failed
     ? { title: "This playback session has ended", detail: failed.message }
@@ -428,12 +637,17 @@ export function PlayerPage() {
       ? { title: "Playback stopped", detail: mediaError }
       : data?.status === "error"
         ? { title: "Playback failed", detail: data.message ?? "The torrent engine failed." }
-        : data?.status === "unavailable" && !attached
+        : data?.delivery.state === "failed"
           ? {
-              title: "The video isn't arriving",
-              detail: data.message ?? "The source is not sending data.",
+              title: "Conversion failed",
+              detail: data.delivery.message ?? "Lantern couldn't convert this file.",
             }
-          : null;
+          : data?.status === "unavailable" && !attached
+            ? {
+                title: "The video isn't arriving",
+                detail: data.message ?? "The source is not sending data.",
+              }
+            : null;
 
   return (
     <div
@@ -449,7 +663,10 @@ export function PlayerPage() {
         className={`size-full cues-${cueSize}`}
         playsInline
         onClick={toggle}
-        onPlay={() => setPlaying(true)}
+        onPlay={() => {
+          setPlaying(true);
+          setEnded(false);
+        }}
         onPause={() => {
           setPlaying(false);
           setControlsVisible(true);
@@ -467,7 +684,10 @@ export function PlayerPage() {
           })
         }
         onSeeked={() => void report(true)}
-        onEnded={() => void report(true)}
+        onEnded={() => {
+          setEnded(true);
+          void report(true);
+        }}
         onTimeUpdate={(event) => {
           const element = event.currentTarget;
           setTime(element.currentTime);
@@ -493,6 +713,19 @@ export function PlayerPage() {
           const code = element.error?.code;
           // A stalled swarm can end a stream early, which the browser reports as a
           // network error. Reconnect from the last good position a few times.
+          if (data?.delivery.mode === "hls") return; // hls.js reports and recovers its own errors
+          // The browser may still fail on codecs it claimed to play: convert instead.
+          if (
+            data &&
+            (code === MEDIA_ERR_SRC_NOT_SUPPORTED || code === MEDIA_ERR_DECODE) &&
+            tracks?.conversion_available !== false
+          ) {
+            void changeDelivery(
+              { mode: "hls" },
+              "This browser couldn't play this file directly, so Lantern is converting it.",
+            );
+            return;
+          }
           if (code === MEDIA_ERR_NETWORK && reconnects.current < MAX_RECONNECTS && data) {
             reconnects.current += 1;
             setReconnecting(true);
@@ -504,19 +737,24 @@ export function PlayerPage() {
           }
           setMediaError(
             code === MEDIA_ERR_SRC_NOT_SUPPORTED
-              ? "This browser can't play this file's format. Converting it isn't available yet."
+              ? "This browser can't play this file's format, and conversion is turned off."
               : "The stream failed. Going back and starting again may help.",
           );
         }}
       >
         {tracks?.subtitles
           .filter((track) => track.available && track.url)
+          .filter((track) => track.kind === "external" || converting)
           .map((track) => (
             <track
               key={track.id}
               id={track.id}
               kind="subtitles"
-              src={track.url ?? undefined}
+              src={
+                track.kind === "embedded"
+                  ? `${track.url}&v=${cueVersion}`
+                  : (track.url ?? undefined)
+              }
               srcLang={track.language ?? undefined}
               label={track.label}
               onLoad={applyCues}
@@ -553,6 +791,18 @@ export function PlayerPage() {
         </div>
       )}
       {stats && data && <Stats session={data} />}
+      {nextEpisode &&
+        !nextDismissed &&
+        duration > 0 &&
+        (ended || duration - time <= nextUpLead(duration)) && (
+          <NextEpisodeCard
+            next={nextEpisode}
+            ended={ended}
+            countdown={countdown}
+            onPlay={() => void playNext()}
+            onCancel={() => setNextDismissed(true)}
+          />
+        )}
 
       <div
         className={`absolute inset-0 flex flex-col justify-between bg-gradient-to-b from-ink/70 via-transparent to-ink/80 transition-opacity duration-300 ${
@@ -647,10 +897,20 @@ export function PlayerPage() {
                   </option>
                 ))}
               </select>
+              {data && attached && (
+                <QualityMenu
+                  tracks={tracks}
+                  delivery={data.delivery}
+                  directPossible={directPossible}
+                  onChoose={selectQuality}
+                />
+              )}
               <SubtitleMenu
                 tracks={tracks}
+                delivery={data?.delivery}
+                onAudio={selectAudio}
                 selected={subtitle}
-                onSelect={setSubtitle}
+                onSelect={selectSubtitle}
                 delay={cueDelay}
                 onDelay={setCueDelay}
                 size={cueSize}

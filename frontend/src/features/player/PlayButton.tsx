@@ -10,11 +10,14 @@ export function PlayButton({
   label,
   resume = false,
   compact = false,
+  caption,
 }: {
   target: PlayTarget;
   label: string;
   resume?: boolean;
   compact?: boolean;
+  /** Shown after Play or Resume, such as the episode it starts. */
+  caption?: string;
 }) {
   const navigate = useNavigate();
   const [pending, setPending] = useState(false);
@@ -48,6 +51,7 @@ export function PlayButton({
           className={`size-4 ${pending ? "animate-spin" : resume ? "" : "fill-current"}`}
         />
         {!compact && (resume ? "Resume" : "Play")}
+        {!compact && caption && <span className="font-normal opacity-80">{caption}</span>}
       </Button>
       {error && (
         <span role="alert" className="max-w-xs text-xs text-danger">
