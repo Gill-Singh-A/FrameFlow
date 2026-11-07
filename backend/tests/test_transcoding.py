@@ -276,3 +276,26 @@ async def auto_session(app: Running, torrent: bytes, expect_mode: str) -> dict[s
     assert body["delivery"]["state"] == "preparing"  # nothing probed yet, no peers
     assert body["delivery"]["playlist_url"] is None
     return body
+
+
+async def test_switching_sources_does_not_count_against_the_conversion_limit(
+    harness: Harness,
+) -> None:
+    first = craft_torrent(multi_file_info([[b"Reel.2021.avi"]]))
+    second = craft_torrent(multi_file_info([[b"Reel.2021.Remaster.avi"]]))
+    async with harness(transcode_max_sessions=1) as app:
+        body = await auto_session(app, first, expect_mode="hls")
+        media_id = body["media_id"]
+        other = await app.client.post(
+            "/api/v1/sources/import/torrent",
+            content=second,
+            headers=TORRENT,
+            params={"rights_confirmed": "true", "media_id": media_id},
+        )
+        switched = await app.client.post(
+            f"/api/v1/playback/sessions/{body['id']}/switch-source",
+            headers={"X-Playback-Token": body["token"]},
+            json={"source_id": other.json()["id"], "file_index": 0, "position_seconds": 12},
+        )
+        assert switched.status_code == 201, switched.text
+        assert switched.json()["delivery"]["mode"] == "hls"

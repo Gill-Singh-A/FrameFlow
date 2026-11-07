@@ -179,3 +179,34 @@ async def test_gateway_serves_ranges_for_registered_keys_only() -> None:
         assert gone.startswith(b"HTTP/1.1 404")
     finally:
         await gateway.stop()
+
+
+async def test_gateway_stops_quietly_when_the_reader_hangs_up(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    payload = b"x" * (2 * 1024 * 1024)
+
+    async def read(offset: int, length: int, _timeout: float) -> bytes:
+        await asyncio.sleep(0.01)
+        return payload[offset : offset + length]
+
+    async def on_read(_position: int) -> None:
+        return None
+
+    gateway = MediaGateway()
+    await gateway.start()
+    try:
+        key, url = gateway.register(
+            GatewayTarget(len(payload), "video/x-matroska", read, on_read, lambda: True)
+        )
+        port = int(url.split(":")[2].split("/")[0])
+        reader, writer = await asyncio.open_connection("127.0.0.1", port)
+        writer.write(f"GET /{key} HTTP/1.1\r\n\r\n".encode())
+        await writer.drain()
+        await reader.readuntil(b"\r\n\r\n")
+        await reader.read(1024)
+        writer.close()  # like FFmpeg seeking elsewhere
+        await asyncio.sleep(0.3)
+        assert "gateway_request_failed" not in caplog.text
+    finally:
+        await gateway.stop()

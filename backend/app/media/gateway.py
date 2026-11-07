@@ -81,6 +81,10 @@ class MediaGateway:
             await self._serve(reader, writer)
         except (ConnectionError, asyncio.IncompleteReadError, TimeoutError):
             pass  # FFmpeg closes connections whenever it seeks
+        except RuntimeError:
+            # uvloop reports a write to a transport the peer closed this way.
+            if not writer.is_closing():
+                log.exception("gateway_request_failed")
         except asyncio.CancelledError:
             pass
         except Exception:
@@ -150,8 +154,8 @@ class MediaGateway:
                 continue
             except TorrentEngineError:
                 return
-            if not chunk:
-                return
+            if not chunk or writer.is_closing():
+                return  # FFmpeg hung up, as it does whenever it seeks
             writer.write(chunk)
             await writer.drain()  # backpressure: FFmpeg reads only as fast as it encodes
             position += len(chunk)

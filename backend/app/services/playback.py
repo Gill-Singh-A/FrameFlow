@@ -284,6 +284,7 @@ class PlaybackManager:
         duration_hint: float | None = None,
         delivery: DeliveryRequest = "auto",
         profile: str | None = None,
+        replacing: LiveSession | None = None,
     ) -> LiveSession:
         source = await self.sources.get(source_id)
         ensure_startable(self.sources.effective_state(source))
@@ -311,7 +312,8 @@ class PlaybackManager:
                     409,
                 )
             if mode == "hls":
-                self._ensure_conversion_slot()
+                # A switch replaces its session, so that conversion does not count.
+                self._ensure_conversion_slot(exclude=replacing)
             subtitles = match_subtitles(
                 file.relative_path,
                 [
@@ -869,6 +871,7 @@ class PlaybackManager:
             # A viewer who chose a conversion quality keeps it; otherwise decide afresh.
             delivery="hls" if live.delivery == "hls" and live.profile else "auto",
             profile=live.profile.id if live.profile else None,
+            replacing=live,
         )
 
     @staticmethod
