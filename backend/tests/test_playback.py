@@ -474,11 +474,13 @@ async def test_restart_marks_open_sessions_interrupted(start_player: Any, harnes
         assert row.ended_at is not None
 
 
-async def test_unplayable_formats_are_refused(harness: Harness, tmp_path: Path) -> None:
+async def test_formats_needing_conversion_are_refused_when_it_is_off(
+    harness: Harness, tmp_path: Path
+) -> None:
     from tests.torrent_fixtures import craft_torrent, multi_file_info
 
     torrent = craft_torrent(multi_file_info([[b"The.Matrix.1999.avi"]]))
-    async with harness() as app:
+    async with harness(transcode_enabled=False) as app:
         media = (
             await app.client.post(
                 "/api/v1/media", json={"provider": "tmdb", "external_id": "movie/603"}
@@ -496,7 +498,7 @@ async def test_unplayable_formats_are_refused(harness: Harness, tmp_path: Path) 
             "/api/v1/playback/sessions", json={"source_id": source, "file_index": 0}
         )
     assert response.status_code == 415
-    assert response.json()["error"]["code"] == "transcode_required"
+    assert response.json()["error"]["code"] == "transcode_disabled"
 
 
 async def test_unmatched_and_unready_sources_cannot_play(

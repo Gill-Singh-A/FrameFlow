@@ -253,7 +253,7 @@ async def test_tracks_and_external_subtitles(stage: Any) -> None:
         assert missing.status_code == 404
 
 
-async def test_embedded_tracks_are_listed_but_marked_unavailable(
+async def test_embedded_tracks_are_offered_through_conversion(
     harness: Harness, tmp_path: Path
 ) -> None:
     clip = make_tracks_clip(tmp_path / "pack" / "Film.Tracks.mkv")
@@ -279,11 +279,15 @@ async def test_embedded_tracks_are_listed_but_marked_unavailable(
                 assert time.monotonic() < deadline
                 await asyncio.sleep(0.2)
         assert [a["language"] for a in tracks["audio"]] == ["eng", "fra"]
-        assert tracks["audio_switching"] == "needs_transcode"
+        assert tracks["audio_switching"] == "conversion"
         (embedded,) = tracks["subtitles"]
         assert embedded["kind"] == "embedded"
-        assert embedded["available"] is False
-        assert "conversion" in embedded["reason"]
+        assert embedded["available"] is True
+        assert embedded["requires_conversion"] is True
+        assert embedded["url"].endswith(f"/subtitles/embedded/0.vtt?token={player.token}")
+        # H.264 and AAC in Matroska: the browser decides whether it opens the container.
+        assert tracks["direct_play"]["mime"].startswith('video/x-matroska; codecs="avc1.')
+        assert tracks["direct_play"]["mime"].endswith(', mp4a.40.2"')
     finally:
         seeder.close()
 

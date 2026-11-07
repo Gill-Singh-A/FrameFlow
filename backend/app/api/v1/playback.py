@@ -7,7 +7,7 @@ from dataclasses import asdict
 from typing import Annotated
 
 from fastapi import APIRouter, Header, Path, Query, Request, status
-from fastapi.responses import Response, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 
 from app.api.deps import ContainerDep
 from app.core.errors import AppError
@@ -17,9 +17,14 @@ from app.schemas.playback import (
     AudioTrack,
     BufferInfo,
     CreateSessionRequest,
+    DeliveryOut,
+    DeliveryRequest,
+    DirectPlayOut,
     NetworkInfo,
+    NextEpisodeOut,
     ProgressRequest,
     ProgressResponse,
+    QualityOut,
     SeekRequest,
     SessionOut,
     SubtitleTrack,
@@ -27,6 +32,7 @@ from app.schemas.playback import (
     TracksOut,
     VideoTrack,
 )
+from app.services.artwork import artwork_url
 from app.services.playback import LiveSession, PlaybackManager
 from app.torrent.engine import ReadTimeoutError, TorrentEngineError
 
@@ -47,6 +53,34 @@ TokenHeader = Annotated[str | None, Header(alias="X-Playback-Token", max_length=
 
 def _live(container: ContainerDep, session_id: str, token: str | None) -> LiveSession:
     return container.playback.get(session_id, token)
+
+
+def delivery_out(manager: PlaybackManager, live: LiveSession) -> DeliveryOut:
+    state, message = manager.delivery_state(live)
+    status = live.transcoder.status() if live.transcoder else None
+    converted = None
+    if status and status.run_start is not None:
+        seconds = manager.settings.transcode_segment_seconds
+        converted = float((status.run_start + status.produced) * seconds)
+        if live.duration:
+            converted = min(converted, live.duration)
+    profile = live.profile or (manager.default_profile(live) if live.info else None)
+    return DeliveryOut(
+        mode=live.delivery,
+        state=state,
+        message=message,
+        profile=profile.id if profile and live.delivery == "hls" else None,
+        audio_stream=live.audio_stream if live.delivery == "hls" else None,
+        generation=live.generation,
+        playlist_url=(
+            f"/api/v1/playback/sessions/{live.id}/master.m3u8?token={live.token}"
+            f"&g={live.generation}"
+            if state == "ready"
+            else None
+        ),
+        converting=status.state if status else ("idle" if live.delivery == "hls" else None),
+        converted_until_seconds=converted,
+    )
 
 
 def to_out(manager: PlaybackManager, live: LiveSession) -> SessionOut:
@@ -80,6 +114,7 @@ def to_out(manager: PlaybackManager, live: LiveSession) -> SessionOut:
             upload_rate=live.network.upload_rate,
             downloaded_bytes=live.network.downloaded_bytes,
         ),
+        delivery=delivery_out(manager, live),
         started_at=live.started_at,
     )
 
@@ -87,7 +122,11 @@ def to_out(manager: PlaybackManager, live: LiveSession) -> SessionOut:
 @router.post("/sessions", status_code=status.HTTP_201_CREATED)
 async def create_session(container: ContainerDep, body: CreateSessionRequest) -> SessionOut:
     live = await container.playback.create(
-        body.source_id, body.file_index, position_seconds=body.position_seconds
+        body.source_id,
+        body.file_index,
+        position_seconds=body.position_seconds,
+        delivery=body.delivery,
+        profile=body.profile,
     )
     return to_out(container.playback, live)
 
@@ -119,8 +158,10 @@ async def tracks(
     token: TokenQuery = None,
     header: TokenHeader = None,
 ) -> TracksOut:
+    manager = container.playback
     live = _live(container, session_id, _token(token, header))
     info = live.info
+    convertible = manager.transcoding_available()
     base = f"/api/v1/playback/sessions/{live.id}/subtitles"
     subtitles = [
         SubtitleTrack(
@@ -129,34 +170,163 @@ async def tracks(
             language=s.language,
             label=s.label,
             available=True,
+            requires_conversion=False,
             url=f"{base}/{s.id}.vtt?token={live.token}",
             reason=None,
         )
         for s in live.subtitles
     ]
     if info:
-        subtitles.extend(
-            SubtitleTrack(
-                id=f"embedded-{s.index}",
-                kind="embedded",
-                language=s.language,
-                label=s.title or s.language or f"Track {s.index}",
-                available=False,
-                url=None,
-                reason="Subtitles inside the video file need conversion, which isn't available yet."
-                if s.text_based
-                else "Image-based subtitles can't be shown in the browser yet.",
+        for ordinal, s in enumerate(info.subtitles):
+            usable = s.text_based and convertible
+            reason = None
+            if not s.text_based:
+                reason = "Image-based subtitles can't be shown in the browser."
+            elif not convertible:
+                reason = "Subtitles inside the file need conversion, which is turned off."
+            subtitles.append(
+                SubtitleTrack(
+                    id=f"embedded-{ordinal}",
+                    kind="embedded",
+                    language=s.language,
+                    label=s.title or s.language or f"Track {ordinal + 1}",
+                    available=usable,
+                    requires_conversion=True,
+                    url=f"{base}/embedded/{ordinal}.vtt?token={live.token}" if usable else None,
+                    reason=reason,
+                )
             )
-            for s in info.subtitles
-        )
+    direct = manager.direct_play(live)
+    audio_count = len(info.audio) if info else 0
     return TracksOut(
         probe=live.probe_state,
         duration_seconds=info.duration if info else None,
         container=info.container if info else None,
         video=VideoTrack(**asdict(info.video)) if info and info.video else None,
         audio=[AudioTrack(**asdict(a)) for a in info.audio] if info else [],
-        audio_switching="needs_transcode" if info and len(info.audio) > 1 else "single",
+        audio_switching=(
+            "single" if audio_count <= 1 else "conversion" if convertible else "unavailable"
+        ),
         subtitles=subtitles,
+        direct_play=DirectPlayOut(mime=direct.mime, reason=direct.reason) if direct else None,
+        conversion_available=convertible,
+        qualities=(
+            [QualityOut(id=p.id, label=p.label, height=p.height) for p in manager.profiles(live)]
+            if convertible and info and info.video
+            else []
+        ),
+    )
+
+
+@router.get("/sessions/{session_id}/next-episode")
+async def next_episode(
+    container: ContainerDep,
+    session_id: SessionId,
+    token: TokenQuery = None,
+    header: TokenHeader = None,
+) -> NextEpisodeOut | None:
+    """The episode after this one, or null for a movie or a series finale."""
+    live = _live(container, session_id, _token(token, header))
+    found = await container.playback.next_episode(live)
+    if found is None:
+        return None
+    return NextEpisodeOut(
+        episode_id=found.episode_id,
+        label=found.label,
+        title=found.title,
+        still_url=artwork_url(found.still_key),
+        available=found.source_id is not None,
+        source_id=found.source_id,
+        source_name=found.source_name,
+        file_index=found.file_index,
+    )
+
+
+@router.post("/sessions/{session_id}/delivery")
+async def change_delivery(
+    container: ContainerDep,
+    session_id: SessionId,
+    body: DeliveryRequest,
+    token: TokenQuery = None,
+    header: TokenHeader = None,
+) -> SessionOut:
+    """Plays the file directly, or converts it to HLS with a quality and audio track."""
+    live = _live(container, session_id, _token(token, header))
+    await container.playback.set_delivery(live, body.mode, body.profile, body.audio_stream)
+    return to_out(container.playback, live)
+
+
+_PLAYLIST_HEADERS = {"Cache-Control": "no-store"}
+_PLAYLIST_TYPE = "application/vnd.apple.mpegurl"
+
+
+@router.get(
+    "/sessions/{session_id}/master.m3u8",
+    response_class=Response,
+    responses={200: {"content": {_PLAYLIST_TYPE: {}}}},
+)
+async def master_playlist(
+    container: ContainerDep,
+    session_id: SessionId,
+    token: TokenQuery = None,
+    header: TokenHeader = None,
+) -> Response:
+    live = _live(container, session_id, _token(token, header))
+    text = container.playback.master_playlist(live)
+    return Response(text, media_type=_PLAYLIST_TYPE, headers=_PLAYLIST_HEADERS)
+
+
+@router.get(
+    "/sessions/{session_id}/media.m3u8",
+    response_class=Response,
+    responses={200: {"content": {_PLAYLIST_TYPE: {}}}},
+)
+async def media_playlist(
+    container: ContainerDep,
+    session_id: SessionId,
+    token: TokenQuery = None,
+    header: TokenHeader = None,
+) -> Response:
+    live = _live(container, session_id, _token(token, header))
+    text = container.playback.media_playlist(live)
+    return Response(text, media_type=_PLAYLIST_TYPE, headers=_PLAYLIST_HEADERS)
+
+
+@router.get(
+    "/sessions/{session_id}/segments/{segment_name}",
+    response_class=FileResponse,
+    responses={200: {"content": {"video/mp2t": {}}}},
+)
+async def segment(
+    container: ContainerDep,
+    session_id: SessionId,
+    segment_name: Annotated[str, Path(pattern=r"^g\d{1,4}-\d{5}\.ts$")],
+    token: TokenQuery = None,
+    header: TokenHeader = None,
+) -> FileResponse:
+    """A converted segment. Only names on the session's own grid are accepted."""
+    live = _live(container, session_id, _token(token, header))
+    path = await container.playback.segment(live, segment_name)
+    return FileResponse(path, media_type="video/mp2t", headers={"Cache-Control": "no-store"})
+
+
+@router.get(
+    "/sessions/{session_id}/subtitles/embedded/{ordinal}.vtt",
+    response_class=Response,
+    responses={200: {"content": {"text/vtt": {}}}},
+)
+async def embedded_subtitle(
+    container: ContainerDep,
+    session_id: SessionId,
+    ordinal: Annotated[int, Path(ge=0, le=63)],
+    token: TokenQuery = None,
+    header: TokenHeader = None,
+) -> Response:
+    """Cues extracted so far. The list grows as conversion moves through the file."""
+    live = _live(container, session_id, _token(token, header))
+    text = container.playback.embedded_vtt(live, ordinal)
+    return Response(
+        text, media_type="text/vtt; charset=utf-8", headers={"Cache-Control": "no-store"}
     )
 
 

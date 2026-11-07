@@ -73,3 +73,34 @@ def make_tracks_clip(path: Path, seconds: int = 20) -> Path:
     subprocess.run(arguments, check=True, timeout=120)  # noqa: S603  (fixed argument list)
     srt.unlink()
     return path
+
+
+LONG_SRT = (
+    "1\r\n00:00:01,000 --> 00:00:03,000\r\nOpening line\r\n\r\n"
+    "2\r\n00:00:20,000 --> 00:00:22,000\r\nMiddle line\r\n\r\n"
+    "3\r\n00:00:33,000 --> 00:00:35,000\r\nClosing line\r\n"
+)
+
+
+def make_legacy_clip(path: Path, seconds: int = 40) -> Path:
+    """An MKV no browser plays: MPEG-4 Part 2 video, two MP3 tracks, a text subtitle."""
+    ffmpeg = require_ffmpeg()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    srt = path.with_suffix(".embedded.srt")
+    srt.write_text(LONG_SRT)
+    arguments = [
+        ffmpeg, "-v", "error", "-y",
+        "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=24",
+        "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000",
+        "-f", "lavfi", "-i", "sine=frequency=880:sample_rate=48000",
+        "-i", str(srt), "-t", str(seconds),
+        "-map", "0", "-map", "1", "-map", "2", "-map", "3",
+        "-c:v", "mpeg4", "-q:v", "5", "-g", "48", "-c:a", "libmp3lame", "-b:a", "96k",
+        "-c:s", "srt",
+        "-metadata:s:a:0", "language=eng", "-metadata:s:a:1", "language=fra",
+        "-metadata:s:s:0", "language=eng", "-map_metadata", "-1",
+        str(path),
+    ]  # fmt: skip
+    subprocess.run(arguments, check=True, timeout=180)  # noqa: S603  (fixed argument list)
+    srt.unlink()
+    return path

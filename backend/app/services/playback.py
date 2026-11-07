@@ -29,8 +29,20 @@ from app.core.errors import AppError, NotFoundError
 from app.core.logging import get_logger
 from app.db.models import LOCAL_PROFILE_ID, Episode, MediaItem, PlaybackSession, TorrentFile
 from app.domain.enums import SessionStatus
-from app.domain.sources import Availability, ensure_startable
+from app.domain.sources import STARTABLE_STATES, Availability, ensure_startable
+from app.media.capabilities import DirectPlay, direct_play
 from app.media.formats import Format, Playability, format_for
+from app.media.gateway import GatewayTarget, MediaGateway
+from app.media.hls import (
+    PROFILES,
+    Profile,
+    master_playlist,
+    media_playlist,
+    merge_webvtt,
+    parse_segment_name,
+    profiles_for,
+    segment_count,
+)
 from app.media.mp4 import HEADER_PROBE_BYTES, IndexLocation, locate_index
 from app.media.probe import MediaInfo, ProbeError, probe_file
 from app.media.subtitles import (
@@ -40,6 +52,8 @@ from app.media.subtitles import (
     match_subtitles,
     to_webvtt,
 )
+from app.media.transcoder import TranscodeError, Transcoder
+from app.services import library, series
 from app.services import progress as progress_service
 from app.services.sources import SourceService, _write_private
 from app.torrent.engine import (
@@ -54,6 +68,10 @@ from app.torrent.pieces import FileGeometry, playback_window
 log = get_logger(__name__)
 
 ProbeState = Literal["pending", "running", "ready", "failed"]
+DeliveryMode = Literal["direct", "hls"]
+DeliveryRequest = Literal["auto", "direct", "hls"]
+DeliveryState = Literal["direct", "preparing", "ready", "failed"]
+MAX_SUBTITLE_STREAMS = 8
 
 MONITOR_SECONDS = 0.5
 SWEEP_SECONDS = 30.0
@@ -63,6 +81,17 @@ TAIL_PIN_BYTES = 4 * 1024 * 1024  # an MP4 index or WebM cues often sit at the e
 MIN_TAIL_PIN_BYTES = 256 * 1024
 PLAUSIBLE_BYTE_RATE = (200_000 / 8, 150_000_000 / 8)  # 200 kbit/s to 150 Mbit/s
 ACTIVITY_PERSIST_SECONDS = 30.0
+
+
+@dataclass(frozen=True, slots=True)
+class NextEpisode:
+    episode_id: str
+    label: str
+    title: str | None
+    still_key: str | None
+    source_id: str | None  # None when no usable source has this episode
+    source_name: str | None
+    file_index: int | None
 
 
 @dataclass(slots=True)
@@ -113,6 +142,13 @@ class LiveSession:
     probe_state: ProbeState = "pending"
     duration_from_browser: bool = False
     vtt: dict[str, str] = field(default_factory=dict)
+    delivery: DeliveryMode = "direct"
+    profile: Profile | None = None
+    audio_stream: int | None = None  # ordinal among audio streams, for conversion
+    generation: int = 0
+    transcoder: Transcoder | None = None
+    gateway_key: str | None = None
+    gateway_url: str | None = None
 
     @property
     def handle(self) -> TorrentHandle:
@@ -151,6 +187,7 @@ class PlaybackManager:
         self._lock = asyncio.Lock()
         self._probes: set[asyncio.Task[None]] = set()
         self._sweeper: asyncio.Task[None] | None = None
+        self.gateway = MediaGateway()
 
     # Sizes derived from configured seconds and the current bitrate estimate.
     def startup_bytes(self, live: LiveSession) -> int:
@@ -196,6 +233,12 @@ class PlaybackManager:
         await self._apply_window(live, force=True)
 
     async def start(self) -> None:
+        # Converted segments belong to sessions, and none survive a restart.
+        hls = self.settings.hls_dir
+        if hls.is_dir():
+            for leftover in hls.iterdir():
+                await asyncio.to_thread(shutil.rmtree, leftover, True)
+        await self.gateway.start()
         async with self.sessions() as session:
             await session.execute(
                 update(PlaybackSession)
@@ -212,6 +255,7 @@ class PlaybackManager:
             task.cancel()
         for live in list(self.live.values()):
             await self.close(live, delete_data=False)
+        await self.gateway.stop()
 
     def get(self, session_id: str, token: str | None) -> LiveSession:
         live = self.live.get(session_id)
@@ -238,6 +282,8 @@ class PlaybackManager:
         file_index: int,
         position_seconds: float | None = None,
         duration_hint: float | None = None,
+        delivery: DeliveryRequest = "auto",
+        profile: str | None = None,
     ) -> LiveSession:
         source = await self.sources.get(source_id)
         ensure_startable(self.sources.effective_state(source))
@@ -249,12 +295,11 @@ class PlaybackManager:
         if file is None or file.media_kind != "video":
             raise AppError("invalid_file", "That file can't be played.", 422)
         media_format = format_for(file.relative_path)
-        if media_format.playability == Playability.NEEDS_TRANSCODE:
-            raise AppError(
-                "transcode_required",
-                "This format needs conversion, which Lantern can't do yet.",
-                415,
-            )
+        mode: DeliveryMode = "hls" if delivery == "hls" else "direct"
+        if delivery == "auto" and media_format.playability == Playability.NEEDS_TRANSCODE:
+            mode = "hls"
+        if mode == "hls":
+            self._ensure_transcoding_available()
 
         async with self._lock:
             for other in [s for s in self.live.values() if s.source_id == source_id]:
@@ -265,6 +310,8 @@ class PlaybackManager:
                     "Too many videos are playing. Stop one and try again.",
                     409,
                 )
+            if mode == "hls":
+                self._ensure_conversion_slot()
             subtitles = match_subtitles(
                 file.relative_path,
                 [
@@ -283,6 +330,10 @@ class PlaybackManager:
                 position_seconds,
                 duration_hint,
             )
+            live.delivery = mode
+            if mode == "hls":
+                live.generation = 1
+                live.profile = PROFILES.get(profile or "") or None
             self.live[live.id] = live
         await self._persist_new(live)
         live.monitor = asyncio.create_task(self._monitor(live))
@@ -520,6 +571,272 @@ class PlaybackManager:
         live.vtt[subtitle_id] = text
         return text
 
+    # --- conversion (HLS) --------------------------------------------------------
+
+    def transcoding_available(self) -> bool:
+        return (
+            self.settings.transcode_enabled and shutil.which(self.settings.ffmpeg_path) is not None
+        )
+
+    def _ensure_transcoding_available(self) -> None:
+        if not self.settings.transcode_enabled:
+            raise AppError(
+                "transcode_disabled",
+                "This file needs conversion, which is turned off (TRANSCODE_ENABLED=false).",
+                415,
+            )
+        if shutil.which(self.settings.ffmpeg_path) is None:
+            raise AppError(
+                "transcode_unavailable", "This file needs conversion, but FFmpeg is missing.", 415
+            )
+
+    def _ensure_conversion_slot(self, exclude: LiveSession | None = None) -> None:
+        converting = [s for s in self.live.values() if s.delivery == "hls" and s is not exclude]
+        if len(converting) >= self.settings.transcode_max_sessions:
+            raise AppError(
+                "transcode_busy",
+                "Another video is already being converted. Stop it and try again.",
+                409,
+            )
+
+    def _hls_dir(self, live: LiveSession) -> Path:
+        return self.settings.hls_dir / live.id
+
+    def direct_play(self, live: LiveSession) -> DirectPlay | None:
+        return direct_play(live.info, live.format) if live.info else None
+
+    def profiles(self, live: LiveSession) -> list[Profile]:
+        height = live.info.video.height if live.info and live.info.video else None
+        return profiles_for(height)
+
+    def default_profile(self, live: LiveSession) -> Profile:
+        fitting = self.profiles(live)
+        wanted = PROFILES[self.settings.transcode_default_profile]
+        below = [p for p in fitting if p.height <= wanted.height]
+        return below[0] if below else fitting[-1]
+
+    def default_audio(self, live: LiveSession) -> int | None:
+        audio = live.info.audio if live.info else ()
+        if not audio:
+            return None
+        return next((i for i, a in enumerate(audio) if a.default), 0)
+
+    def delivery_state(self, live: LiveSession) -> tuple[DeliveryState, str | None]:
+        if live.delivery == "direct":
+            return "direct", None
+        if live.probe_state in {"pending", "running"}:
+            return "preparing", None
+        info = live.info
+        if info is None:
+            return "failed", "Lantern couldn't read this file's streams, so it can't convert it."
+        if info.video is None:
+            return "failed", "This file has no video stream to convert."
+        if not info.duration:
+            return "failed", "This file doesn't state its length, which conversion needs."
+        if live.transcoder and live.transcoder.error:
+            return "failed", live.transcoder.error
+        return "ready", None
+
+    async def set_delivery(
+        self,
+        live: LiveSession,
+        mode: DeliveryMode,
+        profile: str | None = None,
+        audio_stream: int | None = None,
+    ) -> None:
+        """Changes how this session reaches the browser: the file itself, or HLS.
+
+        Each change of profile or audio track starts a new generation, so segments
+        from the old settings are never mixed into the new playlist.
+        """
+        if mode == "direct":
+            if live.format.playability == Playability.NEEDS_TRANSCODE:
+                raise AppError(
+                    "direct_unsupported", "Browsers can't play this format directly.", 409
+                )
+            await self._stop_transcoder(live)
+            live.delivery = "direct"
+            live.profile = None
+        else:
+            self._ensure_transcoding_available()
+            if live.delivery != "hls":
+                self._ensure_conversion_slot(exclude=live)
+            if profile is not None and profile not in PROFILES:
+                raise AppError("invalid_profile", "That quality is not available.", 422)
+            audio_count = len(live.info.audio) if live.info else 0
+            if audio_stream is not None and not 0 <= audio_stream < max(audio_count, 1):
+                raise AppError("invalid_audio", "That audio track does not exist.", 422)
+            await self._stop_transcoder(live)
+            live.delivery = "hls"
+            live.profile = PROFILES[profile] if profile else live.profile
+            live.audio_stream = audio_stream if audio_stream is not None else live.audio_stream
+            live.generation += 1
+        log.info("playback_delivery", session_id=live.id, mode=live.delivery)
+        async with self.sessions() as session:
+            await session.execute(
+                update(PlaybackSession)
+                .where(PlaybackSession.id == live.id)
+                .values(
+                    direct_play_or_transcode=live.delivery,
+                    transcode_profile=live.profile.id if live.profile else None,
+                )
+            )
+            await session.commit()
+
+    def _ready_info(self, live: LiveSession) -> MediaInfo:
+        state, message = self.delivery_state(live)
+        if live.delivery != "hls":
+            raise AppError("not_converting", "This session plays the file directly.", 409)
+        if state == "preparing":
+            raise AppError(
+                "transcode_preparing",
+                "Conversion is still getting ready.",
+                409,
+                {"Retry-After": "1"},
+            )
+        if state == "failed" or live.info is None:
+            raise AppError("transcode_failed", message or "Conversion failed.", 422)
+        return live.info
+
+    def _ensure_transcoder(self, live: LiveSession) -> Transcoder:
+        info = self._ready_info(live)
+        if live.transcoder is not None and live.transcoder.generation == live.generation:
+            return live.transcoder
+        if live.gateway_url is None:
+            live.gateway_key, live.gateway_url = self.gateway.register(
+                GatewayTarget(
+                    size=live.size,
+                    content_type=live.format.content_type,
+                    read=live.reader.read,
+                    on_read=lambda position: self._gateway_read(live, position),
+                    alive=lambda: not live.closing,
+                )
+            )
+        if live.profile is None:
+            live.profile = self.default_profile(live)
+        if live.audio_stream is None:
+            live.audio_stream = self.default_audio(live)
+        assert info.duration is not None
+        seconds = self.settings.transcode_segment_seconds
+        text_streams = [i for i, s in enumerate(info.subtitles) if s.text_based]
+        live.transcoder = Transcoder(
+            ffmpeg=self.settings.ffmpeg_path,
+            input_url=live.gateway_url,
+            directory=self._hls_dir(live),
+            profile=live.profile,
+            generation=live.generation,
+            segment_seconds=seconds,
+            segment_count=segment_count(info.duration, seconds),
+            audio_stream=live.audio_stream,
+            subtitle_streams=text_streams[:MAX_SUBTITLE_STREAMS],
+            preset=self.settings.transcode_preset,
+            threads=self.settings.transcode_threads,
+            ahead_segments=max(self.settings.transcode_ahead_seconds // seconds, 2),
+            max_cache_bytes=self.settings.transcode_max_cache_mib * 1024 * 1024,
+            segment_timeout=self.settings.transcode_segment_timeout_seconds,
+        )
+        return live.transcoder
+
+    async def _stop_transcoder(self, live: LiveSession) -> None:
+        if live.transcoder is not None:
+            await live.transcoder.stop()
+            live.transcoder = None
+
+    async def _gateway_read(self, live: LiveSession, position: int) -> None:
+        """FFmpeg's reads are the playhead of a converted session."""
+        live.touch()
+        if live.window is not None:
+            first_byte, _ = live.geometry.piece_file_span(live.window[0])
+            _, last_byte = live.geometry.piece_file_span(live.window[1])
+            if position < first_byte or position >= last_byte:
+                await self.reposition(live, position)
+                return
+        live.playhead = min(max(position, 0), max(live.size - 1, 0))
+        await self._apply_window(live)
+
+    def master_playlist(self, live: LiveSession) -> str:
+        info = self._ready_info(live)
+        profile = live.profile or self.default_profile(live)
+        width = info.video.width if info.video else None
+        height = info.video.height if info.video else None
+        return master_playlist(profile, width, height, live.generation, live.token)
+
+    def media_playlist(self, live: LiveSession) -> str:
+        info = self._ready_info(live)
+        assert info.duration is not None
+        return media_playlist(
+            info.duration, self.settings.transcode_segment_seconds, live.generation, live.token
+        )
+
+    async def segment(self, live: LiveSession, name: str) -> Path:
+        parsed = parse_segment_name(name)
+        if parsed is None:
+            raise NotFoundError("segment_not_found", "That segment does not exist.")
+        generation, index = parsed
+        if generation != live.generation:
+            # A playlist from before a quality or audio change: tell the player to reload.
+            raise AppError("segment_stale", "The conversion settings changed.", 410)
+        transcoder = self._ensure_transcoder(live)
+        live.touch()
+        try:
+            return await transcoder.segment(index)
+        except TimeoutError as exc:
+            raise AppError(
+                "segment_timeout",
+                "Conversion is waiting for the video to arrive.",
+                503,
+                {"Retry-After": "2"},
+            ) from exc
+        except TranscodeError as exc:
+            raise AppError("transcode_failed", str(exc), 422) from exc
+
+    def embedded_vtt(self, live: LiveSession, ordinal: int) -> str:
+        """Cues from an embedded text subtitle, as far as conversion has reached."""
+        info = live.info
+        if info is None or not 0 <= ordinal < len(info.subtitles):
+            raise NotFoundError("subtitle_not_found", "That subtitle track does not exist.")
+        if not info.subtitles[ordinal].text_based:
+            raise AppError("subtitle_unsupported", "Image-based subtitles can't be shown.", 422)
+        if live.delivery != "hls" or live.transcoder is None:
+            return merge_webvtt([])
+        return merge_webvtt(live.transcoder.subtitle_texts(ordinal))
+
+    async def next_episode(self, live: LiveSession) -> NextEpisode | None:
+        """The following episode in metadata order, and a source that can play it.
+
+        The current source comes first, so a season pack keeps playing from one torrent.
+        """
+        if live.episode_id is None:
+            return None
+        async with self.sessions() as session:
+            item = await library.get_item(session, live.media_id)
+            following = series.next_after(item, live.episode_id)
+            if following is None:
+                return None
+            label, title, still = (
+                series.episode_label(following),
+                following.title,
+                following.still_cache_key,
+            )
+            episode_id = following.id
+        sources, _ = await self.sources.list_sources(page=1, page_size=100, media_id=live.media_id)
+        ordered = sorted(sources, key=lambda source: source.id != live.source_id)
+        for source in ordered:
+            if source.availability_status != Availability.READY:
+                continue
+            if self.sources.effective_state(source) not in STARTABLE_STATES:
+                continue
+            file = next(
+                (f for f in source.files if f.episode_id == episode_id and f.media_kind == "video"),
+                None,
+            )
+            if file is not None:
+                return NextEpisode(
+                    episode_id, label, title, still, source.id, source.display_name,
+                    file.torrent_file_index,
+                )  # fmt: skip
+        return NextEpisode(episode_id, label, title, still, None, None, None)
+
     async def switch(
         self, live: LiveSession, source_id: str, file_index: int, position_seconds: float
     ) -> LiveSession:
@@ -549,6 +866,9 @@ class PlaybackManager:
             file_index,
             position_seconds=position_seconds,
             duration_hint=live.duration if live.duration_from_browser or live.info else None,
+            # A viewer who chose a conversion quality keeps it; otherwise decide afresh.
+            delivery="hls" if live.delivery == "hls" and live.profile else "auto",
+            profile=live.profile.id if live.profile else None,
         )
 
     @staticmethod
@@ -586,6 +906,8 @@ class PlaybackManager:
         )
 
     async def seek(self, live: LiveSession, seconds: float) -> None:
+        if live.delivery == "hls":
+            return  # FFmpeg's reads through the gateway move the window instead
         await self.reposition(live, int(seconds * live.byte_rate))
 
     async def report_progress(
@@ -596,7 +918,8 @@ class PlaybackManager:
             live.duration_from_browser = True
             live.duration = duration
             live.byte_rate = max(live.size / duration, 1.0)
-        live.playhead = min(int(position * live.byte_rate), max(live.size - 1, 0))
+        if live.delivery == "direct":
+            live.playhead = min(int(position * live.byte_rate), max(live.size - 1, 0))
         async with self.sessions() as session:
             row = await progress_service.record_progress(
                 session,
@@ -627,6 +950,10 @@ class PlaybackManager:
             live.monitor.cancel()
         # Closing the reader first fails any read waiting on a piece, so blocked streams
         # end promptly. Data is removed only once every stream has finished.
+        await self._stop_transcoder(live)
+        if live.gateway_key:
+            self.gateway.unregister(live.gateway_key)
+        await asyncio.to_thread(shutil.rmtree, self._hls_dir(live), True)
         await live.reader.close()
         if live.active_streams:
             with contextlib.suppress(TimeoutError):
@@ -671,7 +998,8 @@ class PlaybackManager:
                     episode_id=live.episode_id,
                     status=live.status,
                     started_at=live.started_at,
-                    direct_play_or_transcode="direct",
+                    direct_play_or_transcode=live.delivery,
+                    transcode_profile=live.profile.id if live.profile else None,
                     duration_seconds=live.duration,
                 )
             )
