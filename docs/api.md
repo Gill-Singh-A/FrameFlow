@@ -20,9 +20,9 @@ Errors always use one envelope. `code` is stable; `message` is safe to display.
 | `GET /media/{id}/metadata/candidates?q` | Scored match candidates |
 | `POST /media/{id}/metadata/match` | Confirm or correct a match |
 | `POST /media/{id}/my-list` | Body `{"in_list": bool}` |
-| `GET /library/continue-watching`, `/recently-added`, `/my-list` | Library views |
+| `GET /library/continue-watching`, `/recently-added`, `/my-list` | Library views; Continue Watching cards carry `episode_label` and `is_up_next` |
 | `GET /artwork/{provider}/{ref}` | Cached artwork |
-| `GET /settings`, `PATCH /settings` | Preferences, provider and engine status |
+| `GET /settings`, `PATCH /settings` | Preferences (`featured_enabled`, `next_episode_countdown_seconds`), provider, engine, and conversion status |
 | `GET /sources/providers` | Allow-listed catalogs and whether each is enabled |
 | `GET /sources/search?q` | Search enabled catalogs only |
 | `GET /sources?media_id` | Paginated sources |
@@ -43,9 +43,19 @@ Errors always use one envelope. `code` is stable; `message` is safe to display.
 | `POST /playback/sessions/{id}/switch-source` | Body `{"source_id", "file_index", "position_seconds"}`; a new session beside this one |
 | `GET /playback/sessions/{id}/tracks` | Video, audio, and subtitle tracks |
 | `GET /playback/sessions/{id}/subtitles/{track}.vtt` | An external subtitle as WebVTT |
+| `GET /playback/sessions/{id}/subtitles/embedded/{n}.vtt` | Cues from the file's *n*th subtitle stream, as far as conversion has reached |
+| `POST /playback/sessions/{id}/delivery` | Body `{"mode": "direct"\|"hls", "profile"?, "audio_stream"?}` |
+| `GET /playback/sessions/{id}/master.m3u8`, `/media.m3u8` | HLS playlists once `delivery.state` is `ready` |
+| `GET /playback/sessions/{id}/segments/{name}` | A converted segment; names must match `g<generation>-<index>.ts` |
+| `GET /playback/sessions/{id}/next-episode` | The next episode and a source that has it, or `null` |
 
 `POST /playback/sessions` also takes an optional `position_seconds`, which overrides
-the saved position. A switch returns a separate session: swap to its stream once it
+the saved position, and `delivery` (`auto`, `direct`, `hls`) with an optional
+`profile`. `auto` converts only containers no browser opens; the player then compares
+`tracks.direct_play.mime` with `canPlayType` and asks for `hls` when the browser
+can't play the codecs. Each change of profile or audio track increments
+`delivery.generation`; segments from an older generation return 410, which tells the
+player to reload the playlist. A switch returns a separate session: swap to its stream once it
 is `ready`, then stop the old session. Stop the new one instead if it fails.
 
 Session routes need the session token, as `X-Playback-Token` or `?token=` (the

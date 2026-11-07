@@ -40,8 +40,25 @@ listed but can't be shown until conversion arrives.
 **A switch says the new source isn't sending data.** That source has no reachable
 peers right now. You keep watching the previous source; try again later.
 
-**"This browser can't play this file's format."** The file's container or codecs are
-not supported by the browser. Try another source, or wait for transcoding (Phase 5).
+**"Conversion failed".** The message ends with FFmpeg's last line. Check Settings →
+Playback: conversion must be on and FFmpeg found. A file with no video stream, or with
+no stated length, can't be converted.
+
+**Converted playback keeps buffering.** The server converts slower than real time, or
+the swarm is slow. Pick a lower quality (screen icon), set `TRANSCODE_PRESET` to
+`superfast` or `ultrafast`, or play files the browser can open directly. The
+statistics overlay shows how far conversion has got.
+
+**"Another video is already being converted."** Only `TRANSCODE_MAX_SESSIONS`
+conversions run at once (default 1). Stop the other one, or raise the limit if the
+CPU can take it.
+
+**Subtitles from inside the file show only some lines.** They come from conversion, so
+lines appear as it reaches them, and the player reloads them every 10 seconds.
+
+**"This browser can't play this file's format, and conversion is turned off."** Set
+`TRANSCODE_ENABLED=true` (the default) and make sure FFmpeg is installed, or try a
+source in a format the browser plays.
 
 **A torrent is refused as unsafe.** Its manifest has a path that could escape the
 storage folder, such as `..`, an absolute path, a device name, or a symbolic link.

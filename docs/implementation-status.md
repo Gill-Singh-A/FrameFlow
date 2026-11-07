@@ -74,14 +74,30 @@ Checked means implemented and covered by automated tests.
 - [x] Stream discovery with ffprobe: video, audio languages, embedded subtitles
 - [x] External `.srt`, `.ass`, `.ssa`, `.vtt` subtitles, converted to WebVTT safely
 - [x] Subtitle selection, delay, and size in the player
-- [ ] Embedded subtitles and audio-track switching (listed; need Phase 5 conversion)
+- [x] Embedded subtitles and audio-track switching (through Phase 5 conversion)
 - [ ] Switching tested on two real public swarms of the same film (tested locally and
       in Chromium against two web-seeded torrents)
 
+## Phase 5: Conversion and series
+
+- [x] Direct-play negotiation: probed codecs described for the browser's canPlayType,
+      with conversion when it says no, or when it fails to decode anyway
+- [x] On-demand HLS conversion (H.264/AAC) read from the torrent while it downloads,
+      through a loopback-only gateway with seeks
+- [x] Fixed segment grid: the whole playlist up front, seeking anywhere restarts there
+- [x] Conversion paused when far ahead of the viewer; killed and cleaned up on stop
+- [x] Quality choice (Original, 1080p, 720p, 480p, never upscaled) during playback
+- [x] Audio track choice and subtitles from inside the file, through conversion
+- [x] Conversion concurrency limit, segment cache limit, safe argument arrays
+- [x] Up Next for series in metadata order, resume or next episode
+- [x] Continue Watching keeps a series with its next episode until the finale
+- [x] Next Episode card near the end, with a configurable countdown and Cancel
+- [x] Verified in Chromium: a DivX-style season pack plays converted from a web-seeded
+      torrent, with an embedded subtitle, then hands over to the next episode
+- [ ] Conversion of a full-length film from a public swarm (synthetic files only)
+- [ ] Hardware-accelerated encoding (CPU only)
+- [ ] Image-based subtitles (PGS, VobSub)
+
 ## Later phases: not started
 
-- [ ] Phase 5: FFmpeg, transcoding, series experience
 - [ ] Phase 6: hardening, backup UI, LAN authentication, release
-
-Formats the browser cannot play directly are refused with an explanation until
-transcoding arrives in Phase 5.

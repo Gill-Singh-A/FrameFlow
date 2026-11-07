@@ -151,8 +151,58 @@ pipe returns what is available so far, and an early version cut the JSON short.
 External subtitle files are selected with the video. FFmpeg converts them with the
 input format forced and only `pipe` allowed. Format detection would otherwise let a
 "subtitle" that is really a playlist make FFmpeg fetch URLs; with the format forced,
-it parses as empty subtitles. Embedded subtitles and other audio tracks are listed,
-but serving them needs the whole file or a transcode, which is Phase 5.
+it parses as empty subtitles. Subtitles inside the file come from conversion (below).
+
+## Direct play and conversion
+
+The server can't know what the viewer's browser plays, so it describes the probed
+file as a MIME type with codec strings (`video/mp4; codecs="avc1.640028, mp4a.40.2"`)
+and the player asks `canPlayType`. A codec with no browser name at all (MPEG-4 Part 2,
+WMV, MPEG-2, DTS, TrueHD) needs conversion, and the reason names the codec. If the
+browser later fails anyway with a decode or unsupported-source error, the player asks
+for conversion instead of showing an error. Containers no browser opens (AVI, TS)
+start converted.
+
+**Reading the torrent.** FFmpeg needs to seek (an MKV's cues, an AVI's index), so a
+pipe won't do, and reading the cache file directly would read holes as zeros. A small
+HTTP server on 127.0.0.1 at a random port serves each converting session's file under
+an unguessable path, through the same piece-aware reader as browser playback. FFmpeg
+may use only `http` and `tcp`, and the URL never comes from the torrent. A read that
+times out keeps waiting while the session lives, because a short body would look like
+the end of the file. FFmpeg's reads move the session's priority window, just as a
+browser's range requests do in direct play.
+
+**A fixed segment grid.** Segment *n* always starts at *n* × 6 s. A keyframe is forced
+at each boundary, measured on timestamps copied from the input (`-copyts`), so every
+run cuts in the same places. That lets the server publish the whole VOD playlist from
+the probed duration at once, so the player knows the length and can seek anywhere,
+and restart FFmpeg at any segment (`-ss` to the boundary, `-start_number n`) when a
+request falls outside what the current run is producing. Segments from different runs
+line up because their timestamps are absolute.
+
+**Throttling.** FFmpeg would otherwise convert, and pull from the swarm, a whole film
+nobody is watching yet. Once it is more than `TRANSCODE_AHEAD_SECONDS` ahead of the
+last requested segment, it is paused with SIGSTOP, and resumed at half that. It runs
+under `nice`, in its own process group, and is killed when the session stops or
+restarts; segments are written atomically (`temp_file`) and deleted with the session.
+
+**Generations.** A change of quality or audio track starts a new generation with new
+segment names. Requests for an old generation return 410, which makes the player
+reload, so segments with different settings are never mixed. Text subtitle streams
+are extracted by every run into WebVTT files (`-flush_packets 1`), and the subtitle
+endpoint merges and deduplicates the cues of all runs, dropping any payload line that
+could be read as a timing line.
+
+## Series
+
+Episode order comes from metadata: numbered seasons, then episode numbers. Specials
+(season 0) are left out of the order, because where they fall can't be known from
+numbers alone. Up Next is decided by the most recently touched episode: resume it if
+unfinished, otherwise the next one. Continue Watching keeps a series with its next
+episode until the last one is finished. The next-episode lookup prefers the current
+source, so a season pack keeps playing from one torrent. The player starts the next
+episode only after the current session has stopped, which frees its torrent and
+conversion slots.
 
 ## Known limitations
 
@@ -161,6 +211,19 @@ but serving them needs the whole file or a transcode, which is Phase 5.
   0.2 to 0.9 MB/s here, against about 0.5 MB/s needed for the test film.
 - Switching to another file of the same torrent is refused; it would need two
   sessions on one torrent.
+- Conversion uses the CPU only (libx264). Hardware encoders are not used. A Pi 5 runs
+  a 1080p test pattern to 720p at about 4× real time; real films are slower, and a
+  conversion slower than real time will rebuffer.
+- Seeking into a part not converted yet restarts FFmpeg there, which takes a few
+  seconds plus however long the swarm takes to deliver that part.
+- A subtitle cue that started before a restart point is missing from that run; an
+  earlier run may have it.
+- Image-based subtitles (PGS, VobSub) are not shown. Burning them into the video
+  would need a separate conversion per subtitle choice.
+- During a source switch, the old and new sessions can both be converting until the
+  player swaps, so a switch may briefly exceed `TRANSCODE_MAX_SESSIONS`.
+- Conversion has been tested on synthetic files from a local swarm and local web
+  seeds, not yet on a full-length film from a public swarm.
 - When a read times out, the stream ends short and the player reconnects. uvicorn
   still logs that as an ASGI error, although nothing has failed.
 - Removing an inspected magnet's cached folder relies on `delete_data`; Inspect itself

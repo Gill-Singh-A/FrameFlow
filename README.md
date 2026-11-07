@@ -76,8 +76,18 @@ first seconds and the file's header, and starts the video when the startup buffe
 full. It then keeps the next stretch of video urgent while the rest downloads at low
 priority. Seeking jumps straight to the new position.
 
-- **What plays:** MP4 and WebM in every mainstream browser; MKV, MOV, and OGV where
-  the browser supports them. AVI, TS, and MPEG need conversion, which isn't available.
+- **What plays:** anything FFmpeg can read. Lantern asks the browser whether it can
+  play the file's actual codecs (not just its extension). If it can, the file plays
+  directly. If not (DivX/Xvid, WMV, MPEG-2, DTS audio, AVI, and so on), Lantern
+  converts it to H.264/AAC HLS on this server while you watch. The player says which
+  one is happening.
+- **Conversion** reads straight from the torrent and works ahead of you, pausing once
+  it is about two minutes ahead. Seeking to a part not converted yet restarts it there,
+  which takes a few seconds. It uses the CPU only: a Raspberry Pi 5 converts a 1080p
+  test pattern to 720p at about 4× real time, and real films are slower. One
+  conversion runs at a time by default (`TRANSCODE_MAX_SESSIONS`).
+- **Quality:** the screen icon chooses Original (direct play) or a converted 1080p,
+  720p, or 480p, never larger than the file itself.
 - **Start time** depends on the swarm. A file needs to arrive at least as fast as its
   bitrate: a 4 Mbit/s film needs about 0.5 MB/s. Lantern shows peers and speed while
   it waits, and explains when nothing arrives.
@@ -88,9 +98,17 @@ priority. Seeking jumps straight to the new position.
   the new one buffers at the same moment, then the player swaps. If the new one fails,
   nothing is interrupted. Different releases can start at slightly different points,
   and the player says so when their lengths differ.
-- **Subtitles:** the captions icon lists `.srt`, `.ass`, `.ssa`, and `.vtt` files from
-  the torrent, with delay and size controls. Subtitles inside the video file and
-  choosing another audio track are listed, but need conversion (Phase 5).
+- **Subtitles and audio:** the captions icon lists `.srt`, `.ass`, `.ssa`, and `.vtt`
+  files from the torrent and text subtitles inside the video file, with delay and size
+  controls. Browsers play only a file's first audio track. Choosing another track, or a
+  subtitle from inside the file, switches to conversion. Subtitles inside the file
+  appear as conversion reaches them. Image-based subtitles (PGS, VobSub) can't be shown.
+- **Series:** a series page offers the episode to resume, or the next one after the
+  last one you finished, in the order the metadata gives (never torrent order).
+  Continue Watching keeps a series with its next episode until the finale. Near the
+  end of an episode the player offers the next one; after it ends, a countdown starts
+  it (Settings → Playback; Off waits for a click). Cancel dismisses it. Lantern does not
+  offer intro or credit skipping, because files don't mark them reliably.
 - **Statistics:** the gauge icon shows buffer, speed, peers, and file. It is off by
   default. Keys: Space or K play/pause, arrows seek and change volume, M mute,
   F full screen.
