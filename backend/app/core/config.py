@@ -84,6 +84,19 @@ class Settings(BaseSettings):
     ffmpeg_path: str = "ffmpeg"
     ffprobe_path: str = "ffprobe"
 
+    # Conversion to HLS for files a browser cannot play directly
+    transcode_enabled: bool = True
+    transcode_max_sessions: int = Field(default=1, ge=1, le=8)
+    transcode_default_profile: Literal["1080p", "720p", "480p"] = "720p"
+    transcode_preset: Literal["ultrafast", "superfast", "veryfast", "faster", "fast", "medium"] = (
+        "veryfast"
+    )
+    transcode_threads: int = Field(default=0, ge=0, le=64)  # 0 lets FFmpeg choose
+    transcode_segment_seconds: int = Field(default=6, ge=2, le=12)
+    transcode_segment_timeout_seconds: float = Field(default=90.0, gt=0, le=600)
+    transcode_ahead_seconds: int = Field(default=120, ge=30, le=1800)
+    transcode_max_cache_mib: int = Field(default=2048, ge=128)
+
     # Security
     enable_lan_access: bool = False
     local_auth_required: bool = True
@@ -141,6 +154,10 @@ class Settings(BaseSettings):
     @property
     def media_cache_dir(self) -> Path:
         return self.data_dir / "media-cache"
+
+    @property
+    def hls_dir(self) -> Path:
+        return self.data_dir / "hls"
 
     @property
     def artwork_dir(self) -> Path:

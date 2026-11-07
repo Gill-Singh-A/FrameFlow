@@ -24,6 +24,9 @@ class VideoStream:
     width: int | None
     height: int | None
     frame_rate: float | None
+    profile: str | None = None
+    level: int | None = None
+    pix_fmt: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,6 +37,7 @@ class AudioStream:
     title: str | None
     channels: int | None
     default: bool
+    profile: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,6 +96,9 @@ def parse_probe(payload: Any) -> MediaInfo:
                 width=s.get("width") if isinstance(s.get("width"), int) else None,
                 height=s.get("height") if isinstance(s.get("height"), int) else None,
                 frame_rate=_rate(s.get("avg_frame_rate")) or _rate(s.get("r_frame_rate")),
+                profile=_text(s.get("profile"), 40),
+                level=s.get("level") if isinstance(s.get("level"), int) else None,
+                pix_fmt=_text(s.get("pix_fmt"), 32),
             )
             for s in streams
             if s.get("codec_type") == "video"
@@ -116,6 +123,7 @@ def parse_probe(payload: Any) -> MediaInfo:
                     title=_text(tags.get("title")),
                     channels=s.get("channels") if isinstance(s.get("channels"), int) else None,
                     default=bool(disposition.get("default")),
+                    profile=_text(s.get("profile"), 40),
                 )
             )
         elif s.get("codec_type") == "subtitle":
