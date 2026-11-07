@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import shutil
+
 from fastapi import APIRouter
 
 from app.api.deps import ContainerDep, SessionDep
 from app.schemas.system import (
+    ConversionInfo,
     ProviderInfo,
     SettingsPatch,
     SettingsResponse,
@@ -20,6 +23,7 @@ async def _read(container: ContainerDep, session: SessionDep) -> SettingsRespons
     config = container.settings
     return SettingsResponse(
         featured_enabled=bool(preferences[app_settings.FEATURED_ENABLED]),
+        next_episode_countdown_seconds=_countdown(preferences),
         metadata_providers=[
             ProviderInfo(
                 id=p.provider_id,
@@ -40,7 +44,18 @@ async def _read(container: ContainerDep, session: SessionDep) -> SettingsRespons
             dht_enabled=config.torrent_enable_dht,
             pex_enabled=config.torrent_enable_pex,
         ),
+        conversion=ConversionInfo(
+            enabled=config.transcode_enabled,
+            ffmpeg_found=shutil.which(config.ffmpeg_path) is not None,
+            default_profile=config.transcode_default_profile,
+            max_sessions=config.transcode_max_sessions,
+        ),
     )
+
+
+def _countdown(preferences: dict[str, object]) -> int:
+    value = preferences[app_settings.NEXT_EPISODE_COUNTDOWN]
+    return value if isinstance(value, int) and 0 <= value <= 60 else 10
 
 
 @router.get("")
@@ -55,5 +70,9 @@ async def update_settings(
     if body.featured_enabled is not None:
         await app_settings.set_preference(
             session, app_settings.FEATURED_ENABLED, body.featured_enabled
+        )
+    if body.next_episode_countdown_seconds is not None:
+        await app_settings.set_preference(
+            session, app_settings.NEXT_EPISODE_COUNTDOWN, body.next_episode_countdown_seconds
         )
     return await _read(container, session)

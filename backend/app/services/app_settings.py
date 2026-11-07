@@ -8,7 +8,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import AppSetting
 
 FEATURED_ENABLED = "featured_enabled"
-DEFAULTS: dict[str, object] = {FEATURED_ENABLED: True}
+# Seconds the Next Episode card counts down after an episode ends; 0 never auto-plays.
+NEXT_EPISODE_COUNTDOWN = "next_episode_countdown_seconds"
+DEFAULTS: dict[str, object] = {FEATURED_ENABLED: True, NEXT_EPISODE_COUNTDOWN: 10}
 
 
 async def get_preferences(session: AsyncSession) -> dict[str, object]:

@@ -27,6 +27,11 @@ class Card(BaseModel):
     backdrop_url: str | None
     in_my_list: bool
     progress: RailProgress | None = None
+    # Continue Watching: the episode to resume, or the next one ("up next").
+    episode_id: str | None = None
+    episode_label: str | None = None
+    episode_title: str | None = None
+    is_up_next: bool = False
 
 
 class MediaRail(BaseModel):
@@ -100,6 +105,16 @@ class MetadataMatch(BaseModel):
     attribution: str | None
 
 
+class UpNextOut(BaseModel):
+    episode_id: str
+    season_number: int
+    episode_number: int
+    label: str
+    title: str | None
+    resume: bool
+    position_seconds: float
+
+
 class MediaDetail(Card):
     original_title: str | None
     release_date: date | None
@@ -109,6 +124,7 @@ class MediaDetail(Card):
     age_rating: str | None
     rating: ExternalRating | None
     seasons: list[SeasonOut]
+    up_next: UpNextOut | None
     sources: list[SourceOut]
     metadata: MetadataMatch
     created_at: datetime

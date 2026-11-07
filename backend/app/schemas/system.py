@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class Live(BaseModel):
@@ -40,11 +40,21 @@ class TorrentEngineInfo(BaseModel):
     pex_enabled: bool
 
 
+class ConversionInfo(BaseModel):
+    enabled: bool
+    ffmpeg_found: bool
+    default_profile: str
+    max_sessions: int
+
+
 class SettingsResponse(BaseModel):
     featured_enabled: bool
+    next_episode_countdown_seconds: int
     metadata_providers: list[ProviderInfo]
     torrent_engine: TorrentEngineInfo
+    conversion: ConversionInfo
 
 
 class SettingsPatch(BaseModel):
     featured_enabled: bool | None = None
+    next_episode_countdown_seconds: int | None = Field(default=None, ge=0, le=60)

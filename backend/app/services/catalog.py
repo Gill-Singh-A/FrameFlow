@@ -19,7 +19,7 @@ from app.schemas.catalog import (
     Rail,
     RailProgress,
 )
-from app.services import app_settings, library
+from app.services import app_settings, library, series
 from app.services.artwork import artwork_url
 
 
@@ -37,6 +37,16 @@ def to_card(item: MediaItem, my_list: set[str], progress: PlaybackProgress | Non
         in_my_list=item.id in my_list,
         progress=progress_out(progress),
     )
+
+
+def continue_card(entry: library.ContinueEntry, my_list: set[str]) -> Card:
+    card = to_card(entry.item, my_list, entry.progress)
+    if entry.episode is not None:
+        card.episode_id = entry.episode.id
+        card.episode_label = series.episode_label(entry.episode)
+        card.episode_title = entry.episode.title
+        card.is_up_next = entry.up_next
+    return card
 
 
 def progress_out(row: PlaybackProgress | None) -> RailProgress | None:
@@ -73,7 +83,7 @@ async def home(session: AsyncSession) -> HomeResponse:
     add(
         "continue-watching",
         "Continue Watching",
-        [to_card(item, my_list, progress) for item, progress in resuming],
+        [continue_card(entry, my_list) for entry in resuming],
     )
     add(
         "recently-added", "Recently Added", to_cards(await library.recently_added(session), my_list)

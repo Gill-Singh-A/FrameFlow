@@ -13,7 +13,7 @@ router = APIRouter(prefix="/library", tags=["library"])
 async def continue_watching(session: SessionDep) -> list[Card]:
     my_list = await library.my_list_ids(session)
     rows = await library.continue_watching(session)
-    return [catalog.to_card(item, my_list, progress) for item, progress in rows]
+    return [catalog.continue_card(entry, my_list) for entry in rows]
 
 
 @router.get("/recently-added")

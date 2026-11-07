@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Sequence
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 
 from sqlalchemy import ColumnElement, Select, delete, exists, func, literal_column, select, text
@@ -24,6 +24,7 @@ from app.db.models import (
 from app.domain.enums import MediaType
 from app.domain.matching import fold
 from app.providers.metadata.base import Details
+from app.services import series
 from app.services.artwork import scoped_ref
 
 
@@ -303,26 +304,41 @@ async def items_of_type(
     return rows.all()
 
 
-async def continue_watching(
-    session: AsyncSession, limit: int = 24
-) -> Sequence[tuple[MediaItem, PlaybackProgress]]:
-    """The latest unfinished progress per title."""
+@dataclass(frozen=True, slots=True)
+class ContinueEntry:
+    item: MediaItem
+    progress: PlaybackProgress | None  # None for a series' next, unstarted episode
+    episode: Episode | None = None
+    up_next: bool = False
+
+
+async def continue_watching(session: AsyncSession, limit: int = 24) -> list[ContinueEntry]:
+    """Unfinished titles, newest first. A series whose latest episode was finished
+    stays here with its next episode, until its last episode is done."""
     rows = await session.execute(
         select(MediaItem, PlaybackProgress)
         .join(PlaybackProgress, PlaybackProgress.media_item_id == MediaItem.id)
-        .where(
-            PlaybackProgress.profile_id == LOCAL_PROFILE_ID,
-            PlaybackProgress.is_watched.is_(False),
-            PlaybackProgress.position_seconds > 0,
-        )
+        .where(PlaybackProgress.profile_id == LOCAL_PROFILE_ID)
         .order_by(PlaybackProgress.updated_at.desc())
     )
     seen: set[str] = set()
-    result: list[tuple[MediaItem, PlaybackProgress]] = []
-    for item, progress in rows:
-        if item.id not in seen:
-            seen.add(item.id)
-            result.append((item, progress))
+    result: list[ContinueEntry] = []
+    for item, progress in rows.all():
+        if item.id in seen:
+            continue
+        seen.add(item.id)
+        if progress.episode_id is None:
+            if not progress.is_watched and progress.position_seconds > 0:
+                result.append(ContinueEntry(item, progress))
+        else:
+            full = await get_item(session, item.id)
+            episode = series.find(full, progress.episode_id)
+            if episode is None:
+                continue
+            if not progress.is_watched and progress.position_seconds > 0:
+                result.append(ContinueEntry(full, progress, episode))
+            elif progress.is_watched and (following := series.next_after(full, episode.id)):
+                result.append(ContinueEntry(full, None, following, up_next=True))
         if len(result) == limit:
             break
     return result

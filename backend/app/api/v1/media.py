@@ -25,14 +25,33 @@ from app.schemas.catalog import (
     MyListRequest,
     MyListResponse,
     SeasonOut,
+    UpNextOut,
 )
 from app.schemas.common import Page
-from app.services import catalog, library
+from app.services import catalog, library, series
 from app.services.artwork import artwork_url, schedule_artwork
 
 router = APIRouter(prefix="/media", tags=["media"])
 
 MediaId = Annotated[str, Path(pattern=r"^[0-9a-f-]{36}$")]
+
+
+def _up_next(item: MediaItem, progress: list[PlaybackProgress]) -> UpNextOut | None:
+    if item.media_type != "series":
+        return None
+    found = series.up_next(item, progress)
+    if found is None:
+        return None
+    episode = found.episode
+    return UpNextOut(
+        episode_id=episode.id,
+        season_number=episode.season.season_number,
+        episode_number=episode.episode_number,
+        label=series.episode_label(episode),
+        title=episode.title,
+        resume=found.resume,
+        position_seconds=found.position_seconds,
+    )
 
 
 async def _detail(
@@ -87,6 +106,7 @@ async def _detail(
         age_rating=item.age_rating,
         rating=rating,
         seasons=seasons,
+        up_next=_up_next(item, progress),
         sources=await outs(container, sources),
         metadata=MetadataMatch(
             provider=item.metadata_provider,
