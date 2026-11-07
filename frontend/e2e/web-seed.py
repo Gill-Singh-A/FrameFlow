@@ -24,7 +24,36 @@ TORRENT = ROOT / "lantern-test-reel.torrent"
 # The same film in a second, differently laid-out torrent, with English subtitles.
 PACK_B = ROOT / "seed" / "Lantern.Test.Reel.B"
 TORRENT_B = ROOT / "lantern-test-reel-b.torrent"
+# A season pack no browser plays directly: MPEG-4 Part 2 video, MP3 audio, and an
+# embedded text subtitle, so it exercises conversion.
+PACK_C = ROOT / "seed" / "Emberfall.S01"
+TORRENT_C = ROOT / "emberfall-s01.torrent"
 RANGE = re.compile(r"^bytes=(\d*)-(\d*)$")
+
+
+def legacy_episode(path: Path, seconds: int, tone: int) -> None:
+    if path.exists():
+        return
+    srt = path.with_suffix(".srt.tmp")
+    srt.write_text(
+        "".join(
+            f"{n}\n00:00:{s:02d},000 --> 00:00:{s + 2:02d},000\nEpisode line at {s} seconds\n\n"
+            for n, s in enumerate(range(1, seconds - 2, 3), start=1)
+        )
+    )
+    subprocess.run(  # noqa: S603  (fixed arguments)
+        [
+            "ffmpeg", "-v", "error", "-y",
+            "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=24",
+            "-f", "lavfi", "-i", f"sine=frequency={tone}:sample_rate=48000",
+            "-f", "srt", "-i", str(srt), "-t", str(seconds),
+            "-map", "0", "-map", "1", "-map", "2",
+            "-c:v", "mpeg4", "-q:v", "5", "-g", "48", "-c:a", "libmp3lame", "-b:a", "96k",
+            "-c:s", "srt", "-metadata:s:s:0", "language=eng", str(path),
+        ],  # fmt: skip
+        check=True,
+    )
+    srt.unlink()
 
 
 def build() -> None:
@@ -60,6 +89,14 @@ def build() -> None:
     creator.add_url_seed(f"http://127.0.0.1:{PORT}/")
     lt.set_piece_hashes(creator, str(PACK_B.parent))
     TORRENT_B.write_bytes(lt.bencode(creator.generate()))
+
+    PACK_C.mkdir(parents=True, exist_ok=True)
+    legacy_episode(PACK_C / "Emberfall.S01E01.mkv", 24, 440)
+    legacy_episode(PACK_C / "Emberfall.S01E02.mkv", 18, 660)
+    creator = lt.create_torrent(lt.list_files(str(PACK_C)), 64 * 1024, lt.create_torrent.v1_only)
+    creator.add_url_seed(f"http://127.0.0.1:{PORT}/")
+    lt.set_piece_hashes(creator, str(PACK_C.parent))
+    TORRENT_C.write_bytes(lt.bencode(creator.generate()))
 
 
 class RangeHandler(http.server.BaseHTTPRequestHandler):
