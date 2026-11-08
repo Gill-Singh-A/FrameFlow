@@ -244,6 +244,7 @@ describe("Detail", () => {
     expect(screen.getByText("Buster Keaton")).toBeVisible();
     expect(screen.getByText(/not endorsed or certified/)).toBeVisible();
     const sources = screen.getByRole("region", { name: "Sources" });
+    await userEvent.click(within(sources).getByRole("button", { name: /Sources/ }));
     expect(await within(sources).findByText("Nothing to play yet.")).toBeVisible();
     expect(within(sources).getByText(/saves its description, not the video/)).toBeVisible();
     expect(screen.queryByRole("button", { name: /^play/i })).not.toBeInTheDocument();
@@ -286,6 +287,7 @@ describe("Detail", () => {
     });
     renderAt(`/title/${id}`);
     const sources = await screen.findByRole("region", { name: "Sources" });
+    await userEvent.click(within(sources).getByRole("button", { name: /Sources/ }));
     // The search starts with the title, so the right film is one click away.
     expect(await within(sources).findByLabelText("Search open catalogs")).toHaveValue(
       "Sherlock Jr.",
