@@ -9,9 +9,6 @@ Episode. Optional LAN access with device pairing, backups, cache limits, and a
 diagnostics page. See [implementation status](docs/implementation-status.md) and
 the [changelog](CHANGELOG.md).
 
-FrameFlow is for public-domain, openly licensed, and otherwise authorized content. It
-contains no integration with unlicensed torrent indexes.
-
 ## Run with Docker
 
 ```bash
