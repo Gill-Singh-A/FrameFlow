@@ -24,9 +24,7 @@ test("first run shows an honest empty library", async ({ page }) => {
 test("search, add, and browse a movie", async ({ page }) => {
   await addFromSearch(page, "clockwork", "The Clockwork Orchard");
   await expect(page.getByText("TMDB user score")).toBeVisible();
-  await expect(page.getByRole("region", { name: "Sources" })).toContainText(
-    "No source is attached",
-  );
+  await expect(page.getByRole("region", { name: "Sources" })).toContainText("Nothing to play yet.");
   await expect(page.getByRole("button", { name: /play/i })).toHaveCount(0);
 
   await page.getByRole("link", { name: "Movies" }).first().click();
