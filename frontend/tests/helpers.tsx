@@ -5,7 +5,7 @@ import { vi } from "vitest";
 import { AppRoutes } from "../src/app/App";
 import type { Card } from "../src/api/types";
 
-type Reply = { status?: number; body?: unknown } | (() => Promise<never>);
+type Reply = { status?: number; body?: unknown } | (() => Response | Promise<Response>);
 export type Routes = Record<string, Reply>;
 
 /** Stubs fetch by "METHOD /path" (path without /api/v1 and query). Unknown routes fail the test. */

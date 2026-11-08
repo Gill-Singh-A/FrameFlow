@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes, useParams } from "react-router";
 import { ApiError } from "../api/client";
+import { AuthGate } from "../features/auth/AuthGate";
 import { DetailPage } from "../features/details/DetailPage";
 import { HomePage } from "../features/home/HomePage";
 import { BrowsePage, GenrePage } from "../features/library/BrowsePage";
@@ -87,9 +88,11 @@ const queryClient = createQueryClient();
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <AppRoutes />
-      </BrowserRouter>
+      <AuthGate>
+        <BrowserRouter>
+          <AppRoutes />
+        </BrowserRouter>
+      </AuthGate>
     </QueryClientProvider>
   );
 }

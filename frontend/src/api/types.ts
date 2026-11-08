@@ -367,3 +367,106 @@ export interface Tracks {
   conversion_available: boolean;
   qualities: { id: ProfileId; label: string; height: number }[];
 }
+
+export interface Device {
+  id: string;
+  name: string;
+  created_at: string;
+  last_seen_at: string | null;
+  last_address: string | null;
+  current: boolean;
+}
+
+export interface AuthStatus {
+  lan_enabled: boolean;
+  trusted: boolean;
+  local: boolean;
+  device: Device | null;
+}
+
+export interface CacheUsage {
+  media_bytes: number;
+  conversion_bytes: number;
+  artwork_bytes: number;
+  backup_bytes: number;
+  limit_bytes: number;
+  sources: {
+    source_id: string;
+    name: string | null;
+    title: string | null;
+    bytes: number;
+    active: boolean;
+    last_used: string;
+  }[];
+}
+
+export interface Backup {
+  name: string;
+  size_bytes: number;
+  created_at: string;
+  app_version: string | null;
+  schema_revision: string | null;
+  includes: string[];
+}
+
+export interface Diagnostics {
+  app: { version: string; commit: string; environment: string; lan_access: boolean };
+  database: { ok: boolean; schema: string | null; latest: string | null };
+  tools: { ffmpeg: string | null; ffprobe: string | null };
+  torrent_engine: {
+    version: string;
+    running: boolean;
+    listening: boolean;
+    listen_port: number | null;
+    active_torrents: number;
+    max_sessions: number;
+  };
+  metadata_network: { dns: "auto" | "doh" | "system"; proxy: boolean; doh_error: string | null };
+  providers: {
+    id: string;
+    name: string;
+    configured: boolean;
+    paused_after_failures: boolean;
+    api_host: string | null;
+  }[];
+  cache: {
+    media_bytes: number;
+    limit_bytes: number;
+    conversion_bytes: number;
+    artwork_bytes: number;
+    backup_bytes: number;
+    cached_sources: number;
+    evicted_bytes_since_start: number;
+  };
+  sessions: {
+    id: string;
+    status: string;
+    delivery: string;
+    profile: string | null;
+    converting: string | null;
+    buffered_seconds: number;
+    download_rate: number;
+    peers: number;
+  }[];
+  conversion: { enabled: boolean; max_sessions: number; running: number };
+  process: {
+    uptime_seconds: number;
+    memory_bytes: number;
+    cpu_seconds: number;
+    child_cpu_seconds: number;
+    open_files: number | null;
+    threads: number | null;
+  };
+  recent_problems: { time: string | null; level: string; event: string; [key: string]: unknown }[];
+}
+
+export interface NetworkResult {
+  name: string;
+  host: string;
+  reached: boolean;
+  detail: string;
+  milliseconds: number;
+  verdict: "reachable" | "unreachable" | "dns_blocked" | "dns_blocked_bypassed";
+  system_dns_works: boolean | null;
+  doh_works: boolean | null;
+}

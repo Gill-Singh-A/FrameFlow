@@ -1,8 +1,11 @@
 import type { ReactNode } from "react";
-import { useReadiness, useSettings, useUpdateSettings } from "../../api/hooks";
-import type { Ready } from "../../api/types";
+import { useSettings, useUpdateSettings } from "../../api/hooks";
 import { LinkButton } from "../../components/Button";
 import { ErrorState } from "../../components/States";
+import { BackupsSection } from "./BackupsSection";
+import { DevicesSection } from "./DevicesSection";
+import { DiagnosticsSection } from "./DiagnosticsSection";
+import { StorageSection } from "./StorageSection";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -10,40 +13,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       <h2 className="mb-3 text-lg font-semibold">{title}</h2>
       {children}
     </section>
-  );
-}
-
-const statusColor: Record<Ready["status"], string> = {
-  ok: "bg-ok",
-  degraded: "bg-glow",
-  failed: "bg-danger",
-};
-
-const checkNames: Record<string, string> = {
-  database: "Database",
-  data_directory: "Data directory",
-  ffmpeg: "FFmpeg",
-  ffprobe: "FFprobe",
-  torrent_engine: "Torrent engine",
-};
-
-function Diagnostics() {
-  const ready = useReadiness();
-  if (ready.isPending) return <div className="skeleton h-32 rounded-lg" aria-label="Loading" />;
-  if (ready.isError) return <ErrorState error={ready.error} onRetry={() => void ready.refetch()} />;
-  return (
-    <>
-      <ul className="divide-y divide-line text-sm">
-        {ready.data.checks.map((check) => (
-          <li key={check.name} className="flex items-center gap-3 py-2">
-            <span aria-hidden className={`size-2 rounded-full ${statusColor[check.status]}`} />
-            <span>{checkNames[check.name] ?? check.name}</span>
-            <span className="ml-auto text-right text-faint">{check.detail ?? check.status}</span>
-          </li>
-        ))}
-      </ul>
-      <p className="mt-3 text-xs text-faint">Lantern {ready.data.version}</p>
-    </>
   );
 }
 
@@ -166,9 +135,10 @@ export function SettingsPage() {
         </>
       )}
 
-      <Section title="Diagnostics">
-        <Diagnostics />
-      </Section>
+      <DevicesSection />
+      <StorageSection />
+      <BackupsSection />
+      <DiagnosticsSection />
 
       <Section title="Not available yet">
         <p className="text-sm text-muted">

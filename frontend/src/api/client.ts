@@ -1,4 +1,5 @@
 const BASE = "/api/v1";
+export const PAIRING_REQUIRED = "lantern:pairing-required";
 
 export class ApiError extends Error {
   readonly code: string;
@@ -29,6 +30,10 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     const failure = (body as { error?: { code?: string; message?: string } } | null)?.error;
+    if (response.status === 401 && failure?.code === "pairing_required") {
+      // This device was never paired, or was unpaired: the app shows the pairing screen.
+      window.dispatchEvent(new Event(PAIRING_REQUIRED));
+    }
     throw new ApiError(
       failure?.code ?? "unknown_error",
       failure?.message ?? (response.status >= 500 ? OFFLINE_MESSAGE : "The request failed."),
