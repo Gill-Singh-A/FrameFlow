@@ -196,3 +196,18 @@ def test_network_settings_are_validated(
         make_settings(**overrides)
     make_settings(metadata_dns="system", metadata_doh_urls=[])
     make_settings(metadata_proxy_url="http://user:secret@proxy.lan:3128")
+
+
+async def test_block_detection_prefers_ipv4(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.core import resolver as module
+
+    tried: list[str] = []
+
+    async def fake_reachable(address: str, port: int = 443, limit_seconds: float = 4.0) -> bool:
+        tried.append(address)
+        return ":" not in address  # no IPv6 route, as in most containers
+
+    monkeypatch.setattr(module, "reachable", fake_reachable)
+    addresses = ["2600:9000::1", "2600:9000::2", "13.224.245.5"]
+    assert await module._any_reachable(addresses) is True
+    assert tried[0] == "13.224.245.5"

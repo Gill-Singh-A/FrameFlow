@@ -247,9 +247,12 @@ async def reachable(address: str, port: int = 443, limit_seconds: float = 4.0) -
 
 
 async def _any_reachable(addresses: list[str]) -> bool:
+    """IPv4 first: many hosts and most containers have no IPv6 route, and an unroutable
+    IPv6 address must not look like a blocked one."""
     if not addresses:
         return False
-    results = await asyncio.gather(*(reachable(a) for a in addresses[:2]))
+    ordered = sorted(addresses, key=lambda a: ":" in a)[:4]
+    results = await asyncio.gather(*(reachable(a) for a in ordered))
     return any(results)
 
 
