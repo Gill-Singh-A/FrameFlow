@@ -14,11 +14,19 @@ COPY backend/pyproject.toml backend/uv.lock ./
 RUN uv sync --frozen --no-dev
 
 FROM python:3.13-slim-trixie
+ARG LANTERN_VERSION=1.0.0
+ARG LANTERN_BUILD_COMMIT=unknown
+LABEL org.opencontainers.image.title="Lantern" \
+      org.opencontainers.image.description="Self-hosted, local-first streaming for authorized media" \
+      org.opencontainers.image.version="${LANTERN_VERSION}" \
+      org.opencontainers.image.revision="${LANTERN_BUILD_COMMIT}"
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg curl \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --create-home --uid 1000 lantern \
-    && install -d -o lantern -g lantern /data
+    && install -d -o lantern -g lantern /data \
+    && printf '#!/bin/sh\nexec python -m app.cli "$@"\n' > /usr/local/bin/lantern \
+    && chmod 755 /usr/local/bin/lantern
 WORKDIR /app
 COPY --from=backend /app/.venv ./.venv
 COPY backend/alembic ./alembic
@@ -31,7 +39,8 @@ ENV PATH=/app/.venv/bin:$PATH \
     APP_HOST=0.0.0.0 \
     APP_IN_CONTAINER=true \
     APP_DATA_DIR=/data \
-    FRONTEND_DIST=/app/static
+    FRONTEND_DIST=/app/static \
+    LANTERN_BUILD_COMMIT=${LANTERN_BUILD_COMMIT}
 USER lantern
 VOLUME /data
 EXPOSE 8096

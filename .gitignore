@@ -14,3 +14,6 @@ frontend/e2e/.fixtures/
 
 # TypeScript incremental build cache
 *.tsbuildinfo
+
+# Release archives from scripts/release.sh
+/dist/

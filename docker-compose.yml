@@ -1,7 +1,10 @@
 services:
   lantern:
-    build: .
-    image: lantern:0.1.0
+    build:
+      context: .
+      args:
+        LANTERN_BUILD_COMMIT: ${LANTERN_BUILD_COMMIT:-unknown}
+    image: lantern:1.0.0
     restart: unless-stopped
     env_file:
       - path: .env
@@ -16,6 +19,8 @@ services:
       TORRENT_LISTEN_PORT: ${TORRENT_LISTEN_PORT:-51413}
     ports:
       # Published to the host's loopback only. The UI is not reachable from the LAN.
+      # For LAN access: set ENABLE_LAN_ACCESS=true in .env, change this line to
+      # "${APP_PORT:-8096}:8096", and pair each device (README, "LAN access").
       - "127.0.0.1:${APP_PORT:-8096}:8096"
       # Torrent peer port, separate from the web port. Nothing listens on it until the
       # engine first starts. Lantern never opens it on your router.
