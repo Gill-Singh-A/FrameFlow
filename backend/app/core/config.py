@@ -79,6 +79,15 @@ class Settings(BaseSettings):
     catalog_internet_archive_enabled: bool = False
     internet_archive_base_url: str = "https://archive.org"
 
+    # Torrent search indexers (personal use)
+    torrent_search_piratebay_enabled: bool = False
+    torrent_search_piratebay_url: str = "https://apibay.org"
+    torrent_search_yts_enabled: bool = False
+    torrent_search_yts_url: str = "https://yts.mx"
+    torrent_search_eztv_enabled: bool = False
+    torrent_search_eztv_url: str = "https://eztv.re"
+    torrent_search_timeout_seconds: float = Field(default=10.0, gt=0, le=30)
+
     # Playback
     playback_startup_buffer_seconds: int = Field(default=20, ge=1, le=300)
     playback_forward_buffer_seconds: int = Field(default=90, ge=5, le=1800)

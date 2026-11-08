@@ -20,6 +20,7 @@ from app.services.jobs import JobRunner
 from app.services.metadata import MetadataService
 from app.services.playback import PlaybackManager
 from app.services.sources import SourceService
+from app.services.torrent_search import TorrentSearchService
 from app.torrent.engine import TorrentEngine
 
 
@@ -38,6 +39,7 @@ class Container:
     playback: PlaybackManager
     cache: CacheManager
     devices: DeviceRegistry
+    torrent_search: TorrentSearchService
     http: httpx.AsyncClient
     resolver: DohResolver | None
     search_limiter: SlidingWindowLimiter

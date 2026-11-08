@@ -12,6 +12,7 @@ import type {
   Ready,
   SearchResponse,
   Source,
+  TorrentSearchResponse,
   TypeFilter,
 } from "./types";
 
@@ -271,6 +272,42 @@ export function useRemoveSource() {
     mutationFn: ({ id, deleteData }: { id: string; deleteData: boolean }) =>
       api(`/sources/${id}${query({ delete_data: deleteData ? "true" : null })}`, {
         method: "DELETE",
+      }),
+    onSuccess: invalidate,
+  });
+}
+
+export const useTorrentSearch = (q: string, category: string | null, enabled: boolean) =>
+  useQuery({
+    queryKey: ["torrent-search", q, category],
+    enabled: enabled && q.length > 0,
+    queryFn: ({ signal }) =>
+      api<TorrentSearchResponse>(
+        `/torrent-search${query({ q, category })}`,
+        { signal },
+      ),
+    retry: false,
+  });
+
+export function useAddTorrentResult() {
+  const invalidate = useSourceInvalidation();
+  return useMutation({
+    mutationFn: (body: { info_hash: string; magnet_uri: string; media_id?: string }) =>
+      api<{ id: string; created: boolean }>("/torrent-search/add", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useAutoSearchSource() {
+  const invalidate = useSourceInvalidation();
+  return useMutation({
+    mutationFn: ({ mediaId, quality }: { mediaId: string; quality?: string }) =>
+      api<{ id: string; created: boolean }>(`/torrent-search/auto/${mediaId}`, {
+        method: "POST",
+        body: JSON.stringify({ quality }),
       }),
     onSuccess: invalidate,
   });

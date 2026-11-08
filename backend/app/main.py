@@ -23,6 +23,7 @@ from app.core.resolver import DohResolver, build_transport
 from app.db.session import create_engine, create_session_factory, run_migrations
 from app.providers.catalog.registry import build_catalog_registry
 from app.providers.metadata.registry import build_registry
+from app.providers.torrent_search.registry import build_torrent_search_providers
 from app.services.artwork import ArtworkService
 from app.services.backup import DataLock
 from app.services.cache import CacheManager
@@ -31,6 +32,7 @@ from app.services.jobs import JobRunner
 from app.services.metadata import MetadataService
 from app.services.playback import PlaybackManager
 from app.services.sources import SourceService
+from app.services.torrent_search import TorrentSearchService
 from app.torrent.engine import TorrentEngine
 from app.torrent.libtorrent_engine import EngineOptions, LibtorrentEngine
 
@@ -128,6 +130,8 @@ def create_app(
             cache = CacheManager(settings, sessions, torrent_engine)
             playback = PlaybackManager(settings, sessions, torrent_engine, sources, cache)
             await playback.start()
+            search_providers = build_torrent_search_providers(settings, client)
+            torrent_search = TorrentSearchService(search_providers, sources, sessions)
             app.state.container = Container(
                 settings=settings,
                 engine=engine,
@@ -142,6 +146,7 @@ def create_app(
                 playback=playback,
                 cache=cache,
                 devices=DeviceRegistry(sessions),
+                torrent_search=torrent_search,
                 http=client,
                 resolver=resolver,
                 search_limiter=SlidingWindowLimiter(180, 60),

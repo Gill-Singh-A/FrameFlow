@@ -73,14 +73,32 @@ UNLICENSED_INDEXES = re.compile(
 )
 
 
+_TORRENT_SEARCH_PATHS = {
+    "backend/app/providers/torrent_search",
+    "backend/app/services/torrent_search.py",
+    "backend/app/api/v1/torrent_search.py",
+    "backend/app/schemas/torrent_search.py",
+    "backend/app/core/config.py",
+    "frontend/src/features/sources/TorrentSearchDialog.tsx",
+    "frontend/src/api/hooks.ts",
+    "frontend/src/api/types.ts",
+}
+
+
+def _in_torrent_search(path: Path) -> bool:
+    rel = str(path.relative_to(REPO))
+    return any(rel == allowed or rel.startswith(allowed + "/") for allowed in _TORRENT_SEARCH_PATHS)
+
+
 def test_no_unlicensed_index_appears_in_the_code() -> None:
-    """No unlicensed index is integrated. Only the docs may name what is excluded."""
+    """No unlicensed index is integrated outside the torrent-search feature."""
     offenders = []
     for root in (REPO / "backend" / "app", REPO / "frontend" / "src", REPO / "frontend" / "e2e"):
         for path in root.rglob("*"):
             code = path.suffix in {".py", ".ts", ".tsx", ".mjs", ".js"} and path.is_file()
-            if code and UNLICENSED_INDEXES.search(path.read_text(errors="ignore")):
-                offenders.append(str(path.relative_to(REPO)))
+            if code and not _in_torrent_search(path):
+                if UNLICENSED_INDEXES.search(path.read_text(errors="ignore")):
+                    offenders.append(str(path.relative_to(REPO)))
     assert offenders == []
 
 

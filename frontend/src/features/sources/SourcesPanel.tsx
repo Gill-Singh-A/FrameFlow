@@ -1,4 +1,4 @@
-import { Plus, Search } from "lucide-react";
+import { Globe, Plus, Search } from "lucide-react";
 import { useState } from "react";
 import { useCatalogProviders, useSources } from "../../api/hooks";
 import { Button } from "../../components/Button";
@@ -6,10 +6,12 @@ import { ErrorState } from "../../components/States";
 import { ImportDialog } from "./ImportDialog";
 import { SourceCard } from "./SourceCard";
 import { CatalogSection } from "./SourcesPage";
+import { TorrentSearchDialog } from "./TorrentSearchDialog";
 
 export function SourcesPanel({ mediaId, title }: { mediaId: string; title: string }) {
   const [importing, setImporting] = useState(false);
   const [searching, setSearching] = useState(false);
+  const [torrentSearching, setTorrentSearching] = useState(false);
   const { data, error, isPending, refetch } = useSources(mediaId);
   const catalogs = useCatalogProviders();
   const catalogOn = catalogs.data?.some((provider) => provider.enabled) ?? false;
@@ -22,6 +24,9 @@ export function SourcesPanel({ mediaId, title }: { mediaId: string; title: strin
           Sources
         </h2>
         <div className="flex flex-wrap gap-2">
+          <Button variant="ghost" onClick={() => setTorrentSearching(true)}>
+            <Globe aria-hidden className="size-4" /> Find torrents
+          </Button>
           {catalogOn && !empty && (
             <Button variant="ghost" onClick={() => setSearching((on) => !on)}>
               <Search aria-hidden className="size-4" /> Find in open catalogs
@@ -63,6 +68,12 @@ export function SourcesPanel({ mediaId, title }: { mediaId: string; title: strin
         </ul>
       )}
       <ImportDialog open={importing} onOpenChange={setImporting} mediaId={mediaId} />
+      <TorrentSearchDialog
+        open={torrentSearching}
+        onOpenChange={setTorrentSearching}
+        mediaId={mediaId}
+        initialQuery={title}
+      />
     </section>
   );
 }

@@ -15,6 +15,7 @@ from app.api.v1 import (
     playback,
     settings,
     sources,
+    torrent_search,
 )
 
 api_router = APIRouter(prefix="/api/v1")
@@ -31,5 +32,6 @@ for module in (
     cache,
     backups,
     diagnostics,
+    torrent_search,
 ):
     api_router.include_router(module.router)

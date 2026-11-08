@@ -460,6 +460,23 @@ export interface Diagnostics {
   recent_problems: { time: string | null; level: string; event: string; [key: string]: unknown }[];
 }
 
+export interface TorrentSearchResult {
+  provider_id: string;
+  provider_name: string;
+  name: string;
+  info_hash: string;
+  magnet_uri: string;
+  size_bytes: number;
+  seeders: number;
+  leechers: number;
+  category: string | null;
+}
+
+export interface TorrentSearchResponse {
+  results: TorrentSearchResult[];
+  unavailable: string[];
+}
+
 export interface NetworkResult {
   name: string;
   host: string;
