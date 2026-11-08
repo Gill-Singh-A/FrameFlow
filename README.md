@@ -1,7 +1,6 @@
-# Lantern
+# FrameFlow
 
-A self-hosted, local-first streaming app with a Netflix-style interface. The project
-codename is FrameFlow; `CLAUDE.md` is the specification.
+A self-hosted, local-first streaming app with a Netflix-style interface.
 
 **Version 1.0.0.** Search metadata, build a library, add authorized torrent sources,
 and **play them while they download**: seeking, resume, switching sources mid-film,
@@ -10,7 +9,7 @@ Episode. Optional LAN access with device pairing, backups, cache limits, and a
 diagnostics page. See [implementation status](docs/implementation-status.md) and
 the [changelog](CHANGELOG.md).
 
-Lantern is for public-domain, openly licensed, and otherwise authorized content. It
+FrameFlow is for public-domain, openly licensed, and otherwise authorized content. It
 contains no integration with unlicensed torrent indexes.
 
 ## Run with Docker
@@ -24,8 +23,8 @@ Open <http://localhost:8096>. Only the host's loopback can reach the web port.
 
 ## Run natively
 
-Needs Python 3.13, [uv](https://docs.astral.sh/uv/), Node 26, and FFmpeg (optional
-until playback exists). Run `chmod 600 .env` to keep your key private to your account.
+Needs Python 3.13, [uv](https://docs.astral.sh/uv/), Node 26, and FFmpeg. Run
+`chmod 600 .env` to keep your key private to your account.
 
 ```bash
 cp .env.example .env      # backend/.env also works, and overrides this one
@@ -46,13 +45,13 @@ FRONTEND_DIST=../frontend/dist uv run uvicorn app.asgi:app --port 8096
 
 | Provider | Covers | Setup |
 |---|---|---|
-| TVmaze | Series | None. Data is CC BY-SA 4.0, and Lantern shows the attribution. |
+| TVmaze | Series | None. Data is CC BY-SA 4.0, and FrameFlow shows the attribution. |
 | TMDB | Movies, series | Free key from themoviedb.org, in `TMDB_API_KEY`. |
 
 Without a TMDB key, search still works for series and tells you what is missing.
 
 **If your ISP blocks TMDB** (common in India), there is nothing to do: those ISPs
-block TMDB by faking DNS answers, and Lantern looks provider hostnames up with DNS
+block TMDB by faking DNS answers, and FrameFlow looks provider hostnames up with DNS
 over HTTPS (Cloudflare `1.1.1.1`, then Google `8.8.8.8`), then checks TLS against the
 real hostname as usual. On a Jio connection, `api.themoviedb.org` timed out through
 system DNS and answered in about 0.5 s this way. Settings → Diagnostics → **Check
@@ -77,25 +76,25 @@ Open **Settings → Manage sources**, or use **Add source** on a title.
 - **Open catalogs:** set `CATALOG_INTERNET_ARCHIVE_ENABLED=true` to search Internet
   Archive items that declare a Creative Commons license or public-domain mark.
 
-Adding your own source requires confirming that you are authorized. Lantern records
+Adding your own source requires confirming that you are authorized. FrameFlow records
 that locally but cannot verify it, and it never labels a source as legal. `.torrent`
 files and magnet links can contain tracker passkeys, so they live in private files
 under `torrent-state/` and not in the database.
 
-The peer port stays closed until the first torrent operation. Lantern never configures
+The peer port stays closed until the first torrent operation. FrameFlow never configures
 router port forwarding (UPnP and NAT-PMP are off), so to accept incoming peers you
 must allow `TORRENT_LISTEN_PORT` on TCP and UDP yourself.
 
 ## Playback
 
-Press **Play** on a title with a ready source. Lantern starts the torrent, fetches the
+Press **Play** on a title with a ready source. FrameFlow starts the torrent, fetches the
 first seconds and the file's header, and starts the video when the startup buffer is
 full. It then keeps the next stretch of video urgent while the rest downloads at low
 priority. Seeking jumps straight to the new position.
 
-- **What plays:** anything FFmpeg can read. Lantern asks the browser whether it can
+- **What plays:** anything FFmpeg can read. FrameFlow asks the browser whether it can
   play the file's actual codecs (not just its extension). If it can, the file plays
-  directly. If not (DivX/Xvid, WMV, MPEG-2, DTS audio, AVI, and so on), Lantern
+  directly. If not (DivX/Xvid, WMV, MPEG-2, DTS audio, AVI, and so on), FrameFlow
   converts it to H.264/AAC HLS on this server while you watch. The player says which
   one is happening.
 - **Conversion** reads straight from the torrent and works ahead of you, pausing once
@@ -106,7 +105,7 @@ priority. Seeking jumps straight to the new position.
 - **Quality:** the screen icon chooses Original (direct play) or a converted 1080p,
   720p, or 480p, never larger than the file itself.
 - **Start time** depends on the swarm. A file needs to arrive at least as fast as its
-  bitrate: a 4 Mbit/s film needs about 0.5 MB/s. Lantern shows peers and speed while
+  bitrate: a 4 Mbit/s film needs about 0.5 MB/s. FrameFlow shows peers and speed while
   it waits, and explains when nothing arrives.
 - **Stopping:** Back keeps downloaded data so you can resume quickly. The trash icon in
   the player stops and deletes this title's downloaded data.
@@ -124,7 +123,7 @@ priority. Seeking jumps straight to the new position.
   last one you finished, in the order the metadata gives (never torrent order).
   Continue Watching keeps a series with its next episode until the finale. Near the
   end of an episode the player offers the next one; after it ends, a countdown starts
-  it (Settings → Playback; Off waits for a click). Cancel dismisses it. Lantern does not
+  it (Settings → Playback; Off waits for a click). Cancel dismisses it. FrameFlow does not
   offer intro or credit skipping, because files don't mark them reliably.
 - **Statistics:** the gauge icon shows buffer, speed, peers, and file. It is off by
   default. Keys: Space or K play/pause, arrows seek and change volume, M mute,
@@ -146,26 +145,26 @@ Playwright uses a local provider stub and a throwaway database.
 
 ## LAN access
 
-Off by default: Lantern answers only this machine. To use it from a TV, phone, or
+Off by default: FrameFlow answers only this machine. To use it from a TV, phone, or
 another computer on your network:
 
 1. Set `ENABLE_LAN_ACCESS=true` (and `APP_HOST=0.0.0.0` natively). In Docker, also
    change the port line in `docker-compose.yml` to `"${APP_PORT:-8096}:8096"`. To use
    a hostname rather than the IP address, list it in `ALLOWED_HOSTS`.
 2. Allow port 8096 on TCP from your LAN in the host firewall. Never forward it on
-   your router: Lantern is not built for the internet.
+   your router: FrameFlow is not built for the internet.
 3. On the other device, open `http://<server-ip>:8096`. It shows a pairing screen.
 4. Get a code from **Settings → Devices → Pair a device** on a paired device or the
-   server itself, or run `lantern pair` (`docker compose exec lantern lantern pair`).
+   server itself, or run `frameflow pair` (`docker compose exec frameflow frameflow pair`).
    Codes work once, for ten minutes.
 
 The server's own browser is always trusted natively. In Docker every browser pairs,
 because requests reach the container through Docker's network rather than loopback.
 Paired devices can browse, play, change settings, and pair or unpair other devices.
-Unpair them in Settings or with `lantern devices` and `lantern revoke <id>`.
+Unpair them in Settings or with `frameflow devices` and `frameflow revoke <id>`.
 
 Over plain HTTP on a LAN, the pairing cookie can be read by anyone who can watch
-your network traffic. Use a network you trust, or put Lantern behind a TLS reverse
+your network traffic. Use a network you trust, or put FrameFlow behind a TLS reverse
 proxy (the cookie is marked Secure when the request is HTTPS).
 
 ## Storage
@@ -178,7 +177,7 @@ library, sources, progress, and settings are separate and stay.
 
 ## Data, backup, and restore
 
-Everything lives under `APP_DATA_DIR` (`backend/data` natively, the `lantern-data`
+Everything lives under `APP_DATA_DIR` (`backend/data` natively, the `frameflow-data`
 volume in Docker).
 
 | Kept by backups | Disposable |
@@ -187,24 +186,24 @@ volume in Docker).
 | `torrent-state/`: torrent files, magnet links, resume data, tracker credentials | `hls/`: converted segments |
 | `artwork/`, if you tick **Include artwork** | `artwork/`, otherwise (fetched again) |
 
-Make a backup from **Settings → Backups**, or with `scripts/lantern backup` natively,
-or `docker compose exec lantern lantern backup`. It uses SQLite's online backup, so
-Lantern can keep running. Backups land in `backups/` as `.tar.gz` files readable only
+Make a backup from **Settings → Backups**, or with `scripts/frameflow backup` natively,
+or `docker compose exec frameflow frameflow backup`. It uses SQLite's online backup, so
+FrameFlow can keep running. Backups land in `backups/` as `.tar.gz` files readable only
 by you. They contain watch history and tracker credentials, so keep them private.
 
-Restore with Lantern stopped. The current database and torrent state move to
+Restore with FrameFlow stopped. The current database and torrent state move to
 `pre-restore-<time>/` rather than being deleted.
 
 ```bash
-scripts/lantern restore backend/data/backups/lantern-backup-….tar.gz
+scripts/frameflow restore backend/data/backups/frameflow-backup-….tar.gz
 
-docker compose stop lantern
-docker compose run --rm lantern lantern restore /data/backups/lantern-backup-….tar.gz
-docker compose start lantern
+docker compose stop frameflow
+docker compose run --rm frameflow frameflow restore /data/backups/frameflow-backup-….tar.gz
+docker compose start frameflow
 ```
 
 A restore refuses archives with unexpected files, links, or unsafe paths, damaged
-databases, and backups from a newer Lantern. An older backup is migrated as it is
+databases, and backups from a newer FrameFlow. An older backup is migrated as it is
 restored.
 
 ## Upgrading
@@ -216,7 +215,7 @@ restored.
 
 To build a versioned image to keep or move to another machine, run
 `scripts/release.sh` from a clean checkout. It writes
-`dist/lantern-<version>-<arch>.tar.gz` and a checksum; load it with `docker load`.
+`dist/frameflow-<version>-<arch>.tar.gz` and a checksum; load it with `docker load`.
 
 ## Diagnostics
 
@@ -231,7 +230,7 @@ viewing history.
 - Binds to `127.0.0.1`. LAN access is opt-in, and then every other device must pair.
 - `Host` and `Origin` checks guard against DNS rebinding and cross-site writes.
 - API keys and tracker credentials stay on the server and are redacted from logs.
-- No analytics or telemetry. The browser only talks to Lantern, which fetches
+- No analytics or telemetry. The browser only talks to FrameFlow, which fetches
   metadata and artwork itself.
 - [docs/threat-model.md](docs/threat-model.md) maps each threat to its defence and
   its test.

@@ -180,7 +180,7 @@ describe("Storage", () => {
 describe("Backups", () => {
   it("backs up with artwork, offers downloads, and deletes after confirming", async () => {
     const backup = {
-      name: "lantern-backup-20261108T100000Z.tar.gz",
+      name: "frameflow-backup-20261108T100000Z.tar.gz",
       size_bytes: 40_000,
       created_at: "2026-11-08T10:00:00Z",
       app_version: "1.0.0",
@@ -200,7 +200,7 @@ describe("Backups", () => {
     );
     const link = screen.getByRole("link", { name: /Download backup/ });
     expect(link).toHaveAttribute("href", `/api/v1/backups/${backup.name}`);
-    expect(screen.getByText(/Lantern must be stopped first/)).toBeInTheDocument();
+    expect(screen.getByText(/FrameFlow must be stopped first/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Delete" }));
     await userEvent.click(
       within(screen.getByRole("dialog")).getByRole("button", { name: "Delete backup" }),
@@ -224,7 +224,7 @@ const result = (overrides: Partial<NetworkResult>): NetworkResult => ({
 describe("Diagnostics", () => {
   it("explains DNS blocking in plain words", () => {
     expect(verdictText(result({ verdict: "dns_blocked_bypassed" }), "auto")).toMatch(
-      /DNS blocks it; Lantern gets through with DNS over HTTPS/,
+      /DNS blocks it; FrameFlow gets through with DNS over HTTPS/,
     );
     expect(
       verdictText(
@@ -304,7 +304,7 @@ describe("Diagnostics", () => {
       },
     });
     show(<DiagnosticsSection />);
-    expect(await screen.findByText("Lantern 1.0.0 (abc123def456)")).toBeVisible();
+    expect(await screen.findByText("FrameFlow 1.0.0 (abc123def456)")).toBeVisible();
     expect(screen.getByText("DNS over HTTPS, system DNS as fallback")).toBeVisible();
     expect(screen.getByText(/TMDB: ready via api.tmdb.org/)).toBeVisible();
     expect(screen.getByText(/Up 1 h 1 min/)).toBeVisible();
@@ -315,6 +315,6 @@ describe("Diagnostics", () => {
     );
     await userEvent.click(screen.getByRole("button", { name: "Check connections" }));
     const check = await screen.findByRole("list", { name: "Connection check" });
-    expect(check).toHaveTextContent("Lantern gets through with DNS over HTTPS");
+    expect(check).toHaveTextContent("FrameFlow gets through with DNS over HTTPS");
   });
 });

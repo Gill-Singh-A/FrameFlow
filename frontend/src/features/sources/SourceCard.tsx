@@ -32,9 +32,9 @@ export function rightsLabel(source: Source): string {
       return date ? `Added by you. You confirmed access on ${date}.` : "Added by you.";
     }
     case "disabled":
-      return "This catalog is turned off, so Lantern won't use this source.";
+      return "This catalog is turned off, so FrameFlow won't use this source.";
     default:
-      return "Rights are unknown, so Lantern won't use this source.";
+      return "Rights are unknown, so FrameFlow won't use this source.";
   }
 }
 

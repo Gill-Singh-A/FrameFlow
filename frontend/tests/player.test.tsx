@@ -187,7 +187,7 @@ describe("Play on the title page", () => {
 });
 
 function openPlayer(body: PlaybackSession, extra: Record<string, unknown> = {}) {
-  sessionStorage.setItem(`lantern.playback.${ID}`, "tok");
+  sessionStorage.setItem(`frameflow.playback.${ID}`, "tok");
   return stubApi({ [`GET /playback/sessions/${ID}`]: { body }, ...extra });
 }
 
@@ -292,7 +292,7 @@ describe("Player", () => {
       value: { code: 4 }, // MEDIA_ERR_SRC_NOT_SUPPORTED
     });
     fireEvent(video, new Event("error"));
-    expect(await screen.findByText(/so Lantern is converting it/)).toBeVisible();
+    expect(await screen.findByText(/so FrameFlow is converting it/)).toBeVisible();
     expect(calls.find((c) => c.key === `POST /playback/sessions/${ID}/delivery`)?.body).toEqual({
       mode: "hls",
     });

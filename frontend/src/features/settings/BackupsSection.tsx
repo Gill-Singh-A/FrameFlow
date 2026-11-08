@@ -67,7 +67,7 @@ export function BackupsSection() {
             <span className="min-w-0 flex-1">
               <span className="block">{new Date(backup.created_at).toLocaleString()}</span>
               <span className="block truncate text-xs text-faint">
-                {bytes(backup.size_bytes)} · {backup.includes.join(", ")} · Lantern{" "}
+                {bytes(backup.size_bytes)} · {backup.includes.join(", ")} · FrameFlow{" "}
                 {backup.app_version ?? "?"}
               </span>
             </span>
@@ -88,17 +88,17 @@ export function BackupsSection() {
       <details className="mt-4 text-sm">
         <summary className="cursor-pointer text-muted">Restoring a backup</summary>
         <p className="mt-2 text-muted">
-          Restoring replaces the database and torrent state, so Lantern must be stopped first. The
+          Restoring replaces the database and torrent state, so FrameFlow must be stopped first. The
           current files are moved aside, not deleted.
         </p>
         <pre className="mt-2 overflow-x-auto rounded bg-raised p-3 text-xs">
           {`# From a source checkout
-scripts/lantern restore lantern-backup-….tar.gz
+scripts/frameflow restore frameflow-backup-….tar.gz
 
 # With Docker
-docker compose stop lantern
-docker compose run --rm lantern lantern restore /data/backups/lantern-backup-….tar.gz
-docker compose start lantern`}
+docker compose stop frameflow
+docker compose run --rm frameflow frameflow restore /data/backups/frameflow-backup-….tar.gz
+docker compose start frameflow`}
         </pre>
       </details>
       <Modal

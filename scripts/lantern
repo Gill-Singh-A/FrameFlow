@@ -1,6 +1,0 @@
-#!/usr/bin/env bash
-# Lantern administration from a source checkout: backup, restore, pair, devices.
-# In Docker, use `docker compose exec lantern lantern <command>` instead.
-set -euo pipefail
-cd "$(dirname "$0")/../backend"
-exec uv run python -m app.cli "$@"

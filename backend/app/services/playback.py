@@ -635,7 +635,7 @@ class PlaybackManager:
             return "preparing", None
         info = live.info
         if info is None:
-            return "failed", "Lantern couldn't read this file's streams, so it can't convert it."
+            return "failed", "FrameFlow couldn't read this file's streams, so it can't convert it."
         if info.video is None:
             return "failed", "This file has no video stream to convert."
         if not info.duration:

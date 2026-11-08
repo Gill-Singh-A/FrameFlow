@@ -30,7 +30,7 @@ import { useTracks } from "./tracks";
 const PROGRESS_EVERY_MS = 10_000;
 const HIDE_CONTROLS_MS = 3000;
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
-const VOLUME_KEY = "lantern.volume";
+const VOLUME_KEY = "frameflow.volume";
 // MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED, without relying on the global existing.
 const MEDIA_ERR_SRC_NOT_SUPPORTED = 4;
 const MEDIA_ERR_NETWORK = 2;
@@ -81,7 +81,7 @@ function StartupScreen({ session }: { session: PlaybackSession | undefined }) {
           <LoaderCircle aria-hidden className="size-10 animate-spin text-glow" />
           <p className="font-display text-xl">Preparing conversion…</p>
           <p className="max-w-sm text-xs text-faint">
-            This browser can't play the file as it is, so Lantern converts it while you watch.
+            This browser can't play the file as it is, so FrameFlow converts it while you watch.
           </p>
         </div>
       </div>
@@ -408,7 +408,7 @@ export function PlayerPage() {
       if (canPlayDirectly(tracks, element) === false && tracks?.conversion_available) {
         void changeDelivery(
           { mode: "hls" },
-          "This browser can't play this file directly, so Lantern is converting it.",
+          "This browser can't play this file directly, so FrameFlow is converting it.",
         );
         return;
       }
@@ -640,7 +640,7 @@ export function PlayerPage() {
         : data?.delivery.state === "failed"
           ? {
               title: "Conversion failed",
-              detail: data.delivery.message ?? "Lantern couldn't convert this file.",
+              detail: data.delivery.message ?? "FrameFlow couldn't convert this file.",
             }
           : data?.status === "unavailable" && !attached
             ? {
@@ -722,7 +722,7 @@ export function PlayerPage() {
           ) {
             void changeDelivery(
               { mode: "hls" },
-              "This browser couldn't play this file directly, so Lantern is converting it.",
+              "This browser couldn't play this file directly, so FrameFlow is converting it.",
             );
             return;
           }

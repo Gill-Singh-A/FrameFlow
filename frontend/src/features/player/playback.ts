@@ -1,7 +1,7 @@
 import { api } from "../../api/client";
 import type { PlaybackSession, ProfileId, Source, SourceFile } from "../../api/types";
 
-const TOKEN_KEY = (id: string) => `lantern.playback.${id}`;
+const TOKEN_KEY = (id: string) => `frameflow.playback.${id}`;
 
 /** The token lives in this tab only, so a reload can rejoin the session. */
 export function rememberToken(id: string, token: string): void {
@@ -20,7 +20,7 @@ export function recallToken(id: string): string | null {
   }
 }
 
-/** Whether the browser should open the file itself. Otherwise Lantern converts it. */
+/** Whether the browser should open the file itself. Otherwise FrameFlow converts it. */
 export function browserCanPlay(file: Pick<SourceFile, "content_type" | "playability">): boolean {
   if (file.playability === "needs_transcode") return false;
   if (file.playability === "direct") return true;

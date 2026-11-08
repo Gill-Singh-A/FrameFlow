@@ -167,7 +167,7 @@ describe("alternatives", () => {
 });
 
 function openOld(extra: Record<string, unknown> = {}) {
-  sessionStorage.setItem(`lantern.playback.${OLD}`, "tok-6");
+  sessionStorage.setItem(`frameflow.playback.${OLD}`, "tok-6");
   return stubApi({
     [`GET /playback/sessions/${OLD}`]: { body: session(OLD, A) },
     [`GET /playback/sessions/${OLD}/tracks`]: { body: tracks() },
@@ -267,7 +267,7 @@ describe("Switching sources in the player", () => {
   });
 
   it("offers other sources when a session cannot start", async () => {
-    sessionStorage.setItem(`lantern.playback.${OLD}`, "tok-6");
+    sessionStorage.setItem(`frameflow.playback.${OLD}`, "tok-6");
     const calls = stubApi({
       [`GET /playback/sessions/${OLD}`]: {
         body: session(OLD, A, { status: "unavailable", message: "No peers are sharing it." }),

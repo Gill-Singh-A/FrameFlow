@@ -1,8 +1,8 @@
-"""Administration commands: `python -m app.cli <command>` (`lantern <command>` in Docker).
+"""Administration commands: `python -m app.cli <command>` (`frameflow <command>` in Docker).
 
-backup [--artwork]      make a backup now (works while Lantern runs)
+backup [--artwork]      make a backup now (works while FrameFlow runs)
 backups                 list backups
-restore FILE [--yes]    restore a backup (Lantern must be stopped)
+restore FILE [--yes]    restore a backup (FrameFlow must be stopped)
 pair                    print a one-time code to pair a LAN device
 devices                 list paired devices
 revoke DEVICE_ID        unpair a device
@@ -57,12 +57,12 @@ async def _with_registry(settings: Settings, action: str, device_id: str | None 
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="lantern", description="Lantern administration")
+    parser = argparse.ArgumentParser(prog="frameflow", description="FrameFlow administration")
     commands = parser.add_subparsers(dest="command", required=True)
     make = commands.add_parser("backup", help="make a backup now")
     make.add_argument("--artwork", action="store_true", help="include the artwork cache")
     commands.add_parser("backups", help="list backups")
-    restore = commands.add_parser("restore", help="restore a backup (stop Lantern first)")
+    restore = commands.add_parser("restore", help="restore a backup (stop FrameFlow first)")
     restore.add_argument("file", type=Path)
     restore.add_argument("--yes", action="store_true", help="do not ask for confirmation")
     commands.add_parser("pair", help="print a one-time LAN pairing code")
@@ -84,7 +84,7 @@ def main(argv: list[str] | None = None) -> int:
             for item in found:
                 print(
                     f"{item.name}  {_size(item.size_bytes)}  {', '.join(item.includes)}  "
-                    f"Lantern {item.app_version or '?'}"
+                    f"FrameFlow {item.app_version or '?'}"
                 )
         elif args.command == "restore":
             archive = args.file

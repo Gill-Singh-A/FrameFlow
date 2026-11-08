@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# FrameFlow administration from a source checkout: backup, restore, pair, devices.
+# In Docker, use `docker compose exec frameflow frameflow <command>` instead.
+set -euo pipefail
+cd "$(dirname "$0")/../backend"
+exec uv run python -m app.cli "$@"

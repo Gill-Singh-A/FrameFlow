@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import path from "node:path";
 
-const TORRENT = path.join(import.meta.dirname, ".fixtures", "lantern-test-reel.torrent");
+const TORRENT = path.join(import.meta.dirname, ".fixtures", "frameflow-test-reel.torrent");
 
 async function videoState(page: Page) {
   return page.locator("video").evaluate((element) => {
@@ -20,9 +20,9 @@ test.describe.configure({ mode: "serial" });
 
 test("a torrent-backed video plays, seeks, pauses, and resumes", async ({ page }) => {
   test.setTimeout(120_000);
-  await page.goto("/search?q=lantern+test+reel");
-  await page.getByRole("button", { name: "Add to library: Lantern Test Reel" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Lantern Test Reel" })).toBeVisible();
+  await page.goto("/search?q=frameflow+test+reel");
+  await page.getByRole("button", { name: "Add to library: FrameFlow Test Reel" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "FrameFlow Test Reel" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Play/ })).toHaveCount(0);
 
   const panel = page.getByRole("region", { name: "Sources" });
@@ -33,7 +33,7 @@ test("a torrent-backed video plays, seeks, pauses, and resumes", async ({ page }
   await dialog.getByRole("button", { name: "Add source" }).click();
   await expect(panel.getByText("Details available")).toBeVisible();
 
-  await page.getByRole("button", { name: "Play Lantern Test Reel" }).click();
+  await page.getByRole("button", { name: "Play FrameFlow Test Reel" }).click();
   await expect(page).toHaveURL(/\/watch\//);
 
   // It plays: time advances in a real decoder, served from the torrent.
@@ -70,12 +70,12 @@ test("a torrent-backed video plays, seeks, pauses, and resumes", async ({ page }
     .poll(async () => (await videoState(page)).time, { timeout: 30_000 })
     .toBeGreaterThan(31);
   await page.getByRole("button", { name: "Back", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Lantern Test Reel" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Resume Lantern Test Reel" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "FrameFlow Test Reel" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Resume FrameFlow Test Reel" })).toBeVisible();
 
   await page.goto("/");
   const rail = page.getByRole("region", { name: "Continue Watching" });
-  await expect(rail.getByRole("heading", { name: "Lantern Test Reel" })).toBeVisible();
+  await expect(rail.getByRole("heading", { name: "FrameFlow Test Reel" })).toBeVisible();
 
   const settings = await (await page.request.get("/api/v1/settings")).json();
   expect(settings.torrent_engine.active_torrents).toBe(0); // leaving stopped the session
@@ -84,8 +84,8 @@ test("a torrent-backed video plays, seeks, pauses, and resumes", async ({ page }
 test("resuming continues near the saved position", async ({ page }) => {
   test.setTimeout(90_000);
   await page.goto("/movies");
-  await page.getByRole("link", { name: /^Lantern Test Reel, / }).click();
-  await page.getByRole("button", { name: "Resume Lantern Test Reel" }).click();
+  await page.getByRole("link", { name: /^FrameFlow Test Reel, / }).click();
+  await page.getByRole("button", { name: "Resume FrameFlow Test Reel" }).click();
   await expect(page).toHaveURL(/\/watch\//);
   await expect
     .poll(async () => (await videoState(page)).time, { timeout: 60_000 })
@@ -97,8 +97,8 @@ test("resuming continues near the saved position", async ({ page }) => {
 test("the player's statistics overlay is off by default", async ({ page }) => {
   test.setTimeout(90_000);
   await page.goto("/movies");
-  await page.getByRole("link", { name: /^Lantern Test Reel, / }).click();
-  await page.getByRole("button", { name: "Resume Lantern Test Reel" }).click();
+  await page.getByRole("link", { name: /^FrameFlow Test Reel, / }).click();
+  await page.getByRole("button", { name: "Resume FrameFlow Test Reel" }).click();
   await expect(page).toHaveURL(/\/watch\//);
   await expect
     .poll(async () => (await videoState(page)).ready, { timeout: 60_000 })
@@ -107,6 +107,6 @@ test("the player's statistics overlay is off by default", async ({ page }) => {
   await expect(overlay).toHaveCount(0);
   await page.getByRole("button", { name: "Playback statistics" }).click();
   await expect(overlay).toContainText("Direct play");
-  await expect(overlay).toContainText("Lantern.Test.Reel.2021.mp4");
+  await expect(overlay).toContainText("FrameFlow.Test.Reel.2021.mp4");
   await page.getByRole("button", { name: "Back", exact: true }).click();
 });

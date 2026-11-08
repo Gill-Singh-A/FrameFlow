@@ -1,5 +1,5 @@
 const BASE = "/api/v1";
-export const PAIRING_REQUIRED = "lantern:pairing-required";
+export const PAIRING_REQUIRED = "frameflow:pairing-required";
 
 export class ApiError extends Error {
   readonly code: string;
@@ -12,7 +12,7 @@ export class ApiError extends Error {
   }
 }
 
-const OFFLINE_MESSAGE = "Lantern's server cannot be reached. Check that it is running.";
+const OFFLINE_MESSAGE = "FrameFlow's server cannot be reached. Check that it is running.";
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;

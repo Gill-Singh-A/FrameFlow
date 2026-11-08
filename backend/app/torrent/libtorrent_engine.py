@@ -1,7 +1,7 @@
 """libtorrent adapter.
 
 Every libtorrent call runs on one dedicated thread, so request handlers can never
-block on the engine. The session starts on first use: launching Lantern creates no
+block on the engine. The session starts on first use: launching FrameFlow creates no
 peer port and no DHT traffic until the user asks for a torrent operation.
 """
 
@@ -93,10 +93,10 @@ class LibtorrentEngine:
             self._session = lt.session(
                 {
                     "listen_interfaces": f"{o.listen_host}:{o.listen_port}",
-                    "user_agent": f"Lantern/{__version__}",
+                    "user_agent": f"FrameFlow/{__version__}",
                     "enable_dht": o.enable_dht,
                     "enable_lsd": o.enable_lsd,
-                    # Lantern never opens router ports on the user's behalf.
+                    # FrameFlow never opens router ports on the user's behalf.
                     "enable_upnp": False,
                     "enable_natpmp": False,
                     "download_rate_limit": o.download_limit_kib * 1024,
@@ -131,7 +131,7 @@ class LibtorrentEngine:
             return TorrentHandle(source.key)
         if len(self._handles) >= self.options.max_active:
             raise TorrentEngineError(
-                "torrent_sessions_full", "Lantern is already using its maximum torrent sessions."
+                "torrent_sessions_full", "FrameFlow is already using its maximum torrent sessions."
             )
         if source.torrent_bytes is not None and source.resume_data is not None:
             params = lt.read_resume_data(source.resume_data)

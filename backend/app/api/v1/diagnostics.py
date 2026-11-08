@@ -61,7 +61,7 @@ async def export_diagnostics(container: ContainerDep) -> Response:
         text,
         media_type="application/json",
         headers={
-            "Content-Disposition": f'attachment; filename="lantern-diagnostics-{stamp}.json"',
+            "Content-Disposition": f'attachment; filename="frameflow-diagnostics-{stamp}.json"',
             "Cache-Control": "no-store",
         },
     )

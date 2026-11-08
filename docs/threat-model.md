@@ -1,6 +1,6 @@
 # Threat model
 
-Lantern runs on a home machine and handles untrusted input: torrent manifests,
+FrameFlow runs on a home machine and handles untrusted input: torrent manifests,
 magnet links, subtitles, media files, provider responses, and, with LAN access on,
 requests from other devices. This page lists what could go wrong, what stops it, and
 which test shows that it does. Test paths are under `backend/tests/` unless noted.
@@ -21,7 +21,7 @@ which test shows that it does. Test paths are under `backend/tests/` unless note
 | Threat | Defence | Tests |
 |---|---|---|
 | Reached from the LAN or internet without consent | Binds 127.0.0.1; other addresses refused unless `ENABLE_LAN_ACCESS`; Compose publishes to loopback | `test_config.py` (bind and LAN rules) |
-| LAN device uses Lantern without permission | Every API request from another machine needs a paired-device cookie; pairing codes are single-use, expire in 10 minutes, rate-limited per address and overall, and voided after 10 wrong guesses | `test_lan_auth.py`, `frontend/e2e/pairing.spec.ts` |
+| LAN device uses FrameFlow without permission | Every API request from another machine needs a paired-device cookie; pairing codes are single-use, expire in 10 minutes, rate-limited per address and overall, and voided after 10 wrong guesses | `test_lan_auth.py`, `frontend/e2e/pairing.spec.ts` |
 | Stolen database lets someone sign in | Only SHA-256 hashes of device tokens and codes are stored | `test_lan_auth.py::test_pairing_issues_a_cookie_that_works_until_revoked` |
 | Forged or oversized device cookie | Unknown tokens refused; tokens over 128 characters rejected before lookup | `test_lan_auth.py::test_a_forged_or_tampered_cookie_is_refused` |
 | Script on the page steals the cookie | `HttpOnly`; `SameSite=Strict`; `Secure` over HTTPS | `test_lan_auth.py`, `pairing.spec.ts` (`document.cookie`) |
@@ -104,6 +104,6 @@ which test shows that it does. Test paths are under `backend/tests/` unless note
 - **Paired devices are fully trusted**, including pairing and unpairing others. That
   matches a single-household design; there are no per-user roles.
 - **The DoH resolver** (Cloudflare or Google by default) learns which provider
-  hostnames Lantern looks up. `METADATA_DNS=system` avoids that.
+  hostnames FrameFlow looks up. `METADATA_DNS=system` avoids that.
 - **Backups contain tracker credentials and watch history.** They are written 0600,
   and the UI and command say to keep them private.

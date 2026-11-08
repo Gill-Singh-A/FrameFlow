@@ -73,9 +73,9 @@ export function PairingPage({ onPaired }: { onPaired: () => void }) {
             Pair this device
           </h1>
           <p className="text-sm text-muted">
-            Lantern only plays for devices you have paired. On a device that already works, open
+            FrameFlow only plays for devices you have paired. On a device that already works, open
             Settings → Devices → Pair a device. On the server, run{" "}
-            <code className="text-paper">lantern pair</code>.
+            <code className="text-paper">frameflow pair</code>.
           </p>
         </div>
         <label className="block space-y-1 text-sm">

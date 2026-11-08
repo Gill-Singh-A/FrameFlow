@@ -88,8 +88,8 @@ export function DevicesSection() {
         title={`Unpair ${removing?.name ?? "device"}?`}
         description={
           removing?.current
-            ? "This device will need a new pairing code to use Lantern again."
-            : "That device will need a new pairing code to use Lantern again."
+            ? "This device will need a new pairing code to use FrameFlow again."
+            : "That device will need a new pairing code to use FrameFlow again."
         }
       >
         <div className="flex justify-end gap-2">

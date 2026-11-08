@@ -1,4 +1,4 @@
-"""Backups of what matters, and restoring one while Lantern is stopped.
+"""Backups of what matters, and restoring one while FrameFlow is stopped.
 
 A backup holds the database (library, sources, progress, settings, paired devices),
 the torrent state (torrent files, magnet links, resume data, tracker credentials), and
@@ -35,13 +35,15 @@ from app.core.config import Settings
 from app.db.session import alembic_config, run_migrations
 
 FORMAT = 1
-NAME = re.compile(r"^lantern-backup-\d{8}T\d{6}Z(?:-\d+)?\.tar\.gz$")
+# Backups made before the rename to FrameFlow are called lantern-backup-…; they still
+# list, download, and restore.
+NAME = re.compile(r"^(?:frameflow|lantern)-backup-\d{8}T\d{6}Z(?:-\d+)?\.tar\.gz$")
 MANIFEST = "manifest.json"
 DATABASE = "app.db"
 ALLOWED_DIRECTORIES = ("torrent-state", "artwork")
 MAX_MEMBER_BYTES = 2 * 1024**3
 MAX_MEMBERS = 200_000
-LOCK_FILE = ".lantern.lock"
+LOCK_FILE = ".frameflow.lock"
 
 
 class BackupError(Exception):
@@ -78,11 +80,11 @@ def create_backup(settings: Settings, *, include_artwork: bool = False) -> Backu
     directory = settings.backups_dir
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    name = f"lantern-backup-{stamp}.tar.gz"
+    name = f"frameflow-backup-{stamp}.tar.gz"
     counter = 1
     while (directory / name).exists():
         counter += 1
-        name = f"lantern-backup-{stamp}-{counter}.tar.gz"
+        name = f"frameflow-backup-{stamp}-{counter}.tar.gz"
 
     with tempfile.TemporaryDirectory(dir=directory, prefix=".building-") as scratch:
         copy = Path(scratch) / DATABASE
@@ -128,7 +130,7 @@ def _read_manifest(tar: tarfile.TarFile) -> dict[str, Any]:
     try:
         member = tar.getmember(MANIFEST)
     except KeyError as exc:
-        raise BackupError("This is not a Lantern backup: it has no manifest.") from exc
+        raise BackupError("This is not a FrameFlow backup: it has no manifest.") from exc
     handle: IO[bytes] | None = tar.extractfile(member)
     if handle is None or member.size > 64 * 1024:
         raise BackupError("The backup manifest is unreadable.")
@@ -137,7 +139,7 @@ def _read_manifest(tar: tarfile.TarFile) -> dict[str, Any]:
     except ValueError as exc:
         raise BackupError("The backup manifest is unreadable.") from exc
     if not isinstance(manifest, dict) or manifest.get("format") != FORMAT:
-        raise BackupError("This backup was made by an incompatible version of Lantern.")
+        raise BackupError("This backup was made by an incompatible version of FrameFlow.")
     return manifest
 
 
@@ -241,7 +243,7 @@ def restore_backup(settings: Settings, archive: Path) -> Path:
     """Restores a backup. Returns where the replaced data was moved."""
     lock = DataLock(settings.data_dir)
     if not lock.acquire():
-        raise BackupError("Lantern is running. Stop it before restoring a backup.")
+        raise BackupError("FrameFlow is running. Stop it before restoring a backup.")
     try:
         return _restore(settings, archive)
     finally:
@@ -273,8 +275,8 @@ def _restore(settings: Settings, archive: Path) -> Path:
             raise BackupError("The database in the backup is damaged.")
         if schema is not None and schema not in known_revisions(settings):
             raise BackupError(
-                f"The backup's schema ({schema[:40]}) is unknown to this Lantern. It may be "
-                "from a newer version: upgrade Lantern first."
+                f"The backup's schema ({schema[:40]}) is unknown to this FrameFlow. It may be "
+                "from a newer version: upgrade FrameFlow first."
             )
 
         stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")

@@ -1,4 +1,5 @@
-"""Direct-play decisions by container. Codec probing with ffprobe arrives in Phase 5."""
+"""Direct-play hints by container. The exact decision uses probed codecs; see
+`capabilities.py`."""
 
 from __future__ import annotations
 

@@ -18,7 +18,7 @@ class SessionStatus(StrEnum):
     UNAVAILABLE = "unavailable"  # the startup buffer did not fill in time
     ERROR = "error"
     CLOSED = "closed"
-    INTERRUPTED = "interrupted"  # Lantern stopped while the session was open
+    INTERRUPTED = "interrupted"  # FrameFlow stopped while the session was open
 
 
 class JobStatus(StrEnum):

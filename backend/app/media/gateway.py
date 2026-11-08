@@ -1,6 +1,6 @@
 """A loopback HTTP server that lets FFmpeg read a torrent-backed file with seeks.
 
-FFmpeg cannot use Lantern's reader directly, and a pipe cannot seek, which most
+FFmpeg cannot use FrameFlow's reader directly, and a pipe cannot seek, which most
 containers need (an MKV's cues, an MP4's index, an AVI's idx1). This server listens
 on 127.0.0.1 at a random port and answers range requests for registered files only,
 each under an unguessable path. Reads go through the same piece-aware reader as

@@ -4,7 +4,7 @@
 Indian ISPs (Jio among them) answer DNS queries for TMDB with their own address, so
 connections time out. Open Settings → Diagnostics → **Check connections**:
 
-- *"Your network's DNS blocks it; Lantern gets through with DNS over HTTPS"*: nothing
+- *"Your network's DNS blocks it; FrameFlow gets through with DNS over HTTPS"*: nothing
   to do.
 - *"Unreachable … set METADATA_DNS=auto"*: you chose `METADATA_DNS=system`. Switch
   back to `auto`.
@@ -12,7 +12,7 @@ connections time out. Open Settings → Diagnostics → **Check connections**:
   more than DNS. Point `METADATA_DOH_URLS` at a DoH resolver your network allows, or
   set `METADATA_PROXY_URL` to an HTTP(S) proxy you can use.
 
-Lantern also falls back between `api.tmdb.org` and `api.themoviedb.org` on its own;
+FrameFlow also falls back between `api.tmdb.org` and `api.themoviedb.org` on its own;
 Diagnostics shows which one it is using. To test a host by hand, compare
 `curl -I https://api.themoviedb.org/3/configuration` (system DNS) with the same
 command plus `--doh-url https://1.1.1.1/dns-query`; a 401 means the host answered.
@@ -24,7 +24,7 @@ through TVmaze, but movies need TMDB.
 pauses it for 30 seconds. The library keeps working, and saved search results are
 shown, labelled, when they exist.
 
-**Startup says `needs LOCAL_AUTH_REQUIRED=true`.** This is intended. Lantern won't
+**Startup says `needs LOCAL_AUTH_REQUIRED=true`.** This is intended. FrameFlow won't
 serve a network without device pairing, so `LOCAL_AUTH_REQUIRED=false` can't be
 combined with `ENABLE_LAN_ACCESS=true`.
 
@@ -33,8 +33,8 @@ access on, the server's IP address. Any other hostname must be listed in
 `ALLOWED_HOSTS`; unlisted names are rejected as protection against DNS rebinding.
 
 **Another device shows "Pair this device".** LAN access is on and that device isn't
-paired. Get a code from Settings → Devices on a paired device, or run `lantern pair`
-on the server (`docker compose exec lantern lantern pair`), and enter it within ten
+paired. Get a code from Settings → Devices on a paired device, or run `frameflow pair`
+on the server (`docker compose exec frameflow frameflow pair`), and enter it within ten
 minutes. A code works once. "Too many requests" means five wrong codes in a minute:
 wait a minute.
 
@@ -46,20 +46,21 @@ any other device.
 Docker publishes the port beyond loopback (README, "LAN access"), and that the host
 firewall allows TCP 8096.
 
-**Startup says "Another Lantern is using …".** Two servers can't share one data
+**Startup says "Another FrameFlow is using …".** Two servers can't share one data
 directory. Stop the other one, or give this one its own `APP_DATA_DIR`. The lock is
 released when the other process ends; there is no stale lock file to delete.
 
-**Restore says "Lantern is running".** Stop the server first (`docker compose stop
-lantern`), then restore, then start it. A restore also refuses archives from a newer
-Lantern, damaged databases, and archives with unexpected or unsafe contents.
+**Restore says "FrameFlow is running".** Stop the server first (`docker compose stop
+frameflow`), then restore, then start it. A restore also refuses archives from a newer
+FrameFlow, damaged databases, and archives with unexpected or unsafe contents.
 
-**Downloaded titles disappear from Storage.** Above `PLAYBACK_MAX_CACHE_GIB`, Lantern
+**Downloaded titles disappear from Storage.** Above `PLAYBACK_MAX_CACHE_GIB`, FrameFlow
 removes the media of the titles played longest ago. The titles, sources, and progress
 stay; playing again downloads again. Raise the limit to keep more.
 
 **Diagnostics show FFmpeg as degraded.** Install FFmpeg, or point `FFMPEG_PATH` and
-`FFPROBE_PATH` at it. Nothing needs it until later phases.
+`FFPROBE_PATH` at it. Track discovery, subtitle conversion, and conversion of formats
+the browser can't play need it; files the browser plays directly still work.
 
 **Inspect says no peers responded.** Nobody in the swarm supplied the file list in
 time. A magnet needs at least one reachable peer that has the metadata, so try again
@@ -71,7 +72,7 @@ the video's bitrate. Open the player's statistics (the gauge icon) to see peers 
 speed. More peers, or a smaller `PLAYBACK_STARTUP_BUFFER_SECONDS`, help it start
 sooner; nothing can make it play smoothly below its bitrate.
 
-**Subtitles don't appear in the menu.** Lantern lists subtitle files that are inside
+**Subtitles don't appear in the menu.** FrameFlow lists subtitle files that are inside
 the torrent, plus tracks inside the video file. A subtitle file must match the video:
 in an episode pack, it must name the same episode. Subtitles inside the video are
 listed but can't be shown until conversion arrives.
@@ -101,7 +102,7 @@ source in a format the browser plays.
 
 **A torrent is refused as unsafe.** Its manifest has a path that could escape the
 storage folder, such as `..`, an absolute path, a device name, or a symbolic link.
-Lantern rejects the whole torrent rather than repairing it.
+FrameFlow rejects the whole torrent rather than repairing it.
 
 **Playwright cannot find a browser on ARM Linux.** Use the system browser:
 `PLAYWRIGHT_CHROMIUM_PATH=/usr/bin/chromium npm run test:e2e`.

@@ -74,7 +74,7 @@ UNLICENSED_INDEXES = re.compile(
 
 
 def test_no_unlicensed_index_appears_in_the_code() -> None:
-    """Acceptance criterion 16. Only the docs may name what is excluded."""
+    """No unlicensed index is integrated. Only the docs may name what is excluded."""
     offenders = []
     for root in (REPO / "backend" / "app", REPO / "frontend" / "src", REPO / "frontend" / "e2e"):
         for path in root.rglob("*"):

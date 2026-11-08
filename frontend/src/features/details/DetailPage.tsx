@@ -195,7 +195,7 @@ function Detail({ item }: { item: MediaDetail }) {
         )}
         {target && needsConversion(target) && (
           <p className="text-sm text-muted">
-            This browser can't play the file directly, so Lantern converts it while you watch.
+            This browser can't play the file directly, so FrameFlow converts it while you watch.
           </p>
         )}
         {item.progress && (

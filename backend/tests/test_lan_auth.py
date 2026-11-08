@@ -127,7 +127,7 @@ async def test_expired_codes_and_guessing_fail(harness: Harness) -> None:
 
 
 async def test_lan_hosts_and_origins(harness: Harness) -> None:
-    async with harness(**LAN, allowed_hosts=["lantern.home"]) as app:
+    async with harness(**LAN, allowed_hosts=["frameflow.home"]) as app:
         value = await code(app)
         async with app.remote() as phone:
             await phone.post("/api/v1/auth/pair", json={"code": value, "name": "Phone"})
@@ -145,6 +145,6 @@ async def test_lan_hosts_and_origins(harness: Harness) -> None:
             )
             assert cross.status_code == 403
             assert cross.json()["error"]["code"] == "origin_not_allowed"
-        async with app.remote(host="lantern.home:8096") as named:
+        async with app.remote(host="frameflow.home:8096") as named:
             named.cookies.set(DEVICE_COOKIE, token)
             assert (await named.get("/api/v1/media")).status_code == 200

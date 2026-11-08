@@ -31,7 +31,7 @@ STARTED = time.monotonic()
 
 
 def build_commit() -> str:
-    commit = os.environ.get("LANTERN_BUILD_COMMIT", "").strip()
+    commit = os.environ.get("FRAMEFLOW_BUILD_COMMIT", "").strip()
     if commit:
         return commit[:40]
     try:
@@ -165,7 +165,7 @@ async def network_check(
     resolver: DohResolver | None,
     targets: list[tuple[str, str]],
 ) -> list[dict[str, Any]]:
-    """Tries each provider URL through Lantern's own client, and explains DNS blocking
+    """Tries each provider URL through FrameFlow's own client, and explains DNS blocking
     when the system resolver's answer doesn't connect but the DoH answer does."""
 
     async def one(name: str, url: str) -> dict[str, Any]:

@@ -19,11 +19,11 @@ import libtorrent as lt
 
 PORT = int(os.environ.get("WEB_SEED_PORT", "9913"))
 ROOT = Path(__file__).resolve().parent / ".fixtures"
-CLIP = ROOT / "seed" / "Lantern.Test.Reel.2021.mp4"
-TORRENT = ROOT / "lantern-test-reel.torrent"
+CLIP = ROOT / "seed" / "FrameFlow.Test.Reel.2021.mp4"
+TORRENT = ROOT / "frameflow-test-reel.torrent"
 # The same film in a second, differently laid-out torrent, with English subtitles.
-PACK_B = ROOT / "seed" / "Lantern.Test.Reel.B"
-TORRENT_B = ROOT / "lantern-test-reel-b.torrent"
+PACK_B = ROOT / "seed" / "FrameFlow.Test.Reel.B"
+TORRENT_B = ROOT / "frameflow-test-reel-b.torrent"
 # A season pack no browser plays directly: MPEG-4 Part 2 video, MP3 audio, and an
 # embedded text subtitle, so it exercises conversion.
 PACK_C = ROOT / "seed" / "Emberfall.S01"
@@ -84,7 +84,7 @@ def build() -> None:
         f"Subtitle at {s} seconds\n\n"
         for n, s in enumerate(range(0, 90, 5), start=1)
     )
-    (PACK_B / "Lantern.Test.Reel.2021.en.srt").write_text(cues)
+    (PACK_B / "FrameFlow.Test.Reel.2021.en.srt").write_text(cues)
     creator = lt.create_torrent(lt.list_files(str(PACK_B)), 128 * 1024, lt.create_torrent.v1_only)
     creator.add_url_seed(f"http://127.0.0.1:{PORT}/")
     lt.set_piece_hashes(creator, str(PACK_B.parent))

@@ -1,5 +1,5 @@
 """Backups: create, list, download, delete. Restoring needs the server stopped, so it
-is a command (`lantern restore`), not a route."""
+is a command (`frameflow restore`), not a route."""
 
 from __future__ import annotations
 

@@ -7,9 +7,9 @@ the lookup needs no DNS of its own, gets the real addresses. TLS still verifies 
 certificate against the real hostname, so a wrong answer cannot impersonate a
 provider; it can only fail to connect.
 
-Only Lantern's outbound HTTP client uses this: provider APIs, artwork, allow-listed
+Only FrameFlow's outbound HTTP client uses this: provider APIs, artwork, allow-listed
 catalogs, and web seeds. Torrent peers and everything else keep the system resolver.
-The DoH resolver learns which hostnames Lantern looks up (such as api.tmdb.org), and
+The DoH resolver learns which hostnames FrameFlow looks up (such as api.tmdb.org), and
 nothing else; set METADATA_DNS=system to keep using only the system resolver.
 """
 
@@ -50,7 +50,7 @@ def _is_literal(host: str) -> bool:
 
 
 def usable_address(value: str) -> bool:
-    """Public unicast addresses only: a DoH answer must never point Lantern at a
+    """Public unicast addresses only: a DoH answer must never point FrameFlow at a
     private network, loopback, or link-local service."""
     try:
         address = ip_address(value)

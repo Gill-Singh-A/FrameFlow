@@ -3,7 +3,7 @@
 libtorrent's own web-seed client has two problems for streaming, both seen against
 Internet Archive: with large requests it ignores piece priorities and deadlines, and
 it never completes a piece that spans a file boundary when the host redirects per
-file. So for pieces playback is waiting on, Lantern fetches the bytes itself with
+file. So for pieces playback is waiting on, FrameFlow fetches the bytes itself with
 HTTP ranges, checks them against the torrent's SHA-1 piece hash, and hands them to
 libtorrent, which checks them again.
 

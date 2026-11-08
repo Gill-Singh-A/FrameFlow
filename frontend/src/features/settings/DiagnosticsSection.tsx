@@ -27,9 +27,9 @@ export function verdictText(result: NetworkResult, dns: Diagnostics["metadata_ne
     case "reachable":
       return `Reachable (${result.milliseconds} ms)`;
     case "dns_blocked_bypassed":
-      return `Your network's DNS blocks it; Lantern gets through with DNS over HTTPS (${result.milliseconds} ms).`;
+      return `Your network's DNS blocks it; FrameFlow gets through with DNS over HTTPS (${result.milliseconds} ms).`;
     case "dns_blocked":
-      return "Your network's DNS blocks it, and Lantern couldn't get through. Try METADATA_PROXY_URL.";
+      return "Your network's DNS blocks it, and FrameFlow couldn't get through. Try METADATA_PROXY_URL.";
     default:
       return dns === "system" && result.system_dns_works === false
         ? "Unreachable. Your network's DNS may block it: set METADATA_DNS=auto."
@@ -88,7 +88,7 @@ export function DiagnosticsSection() {
       {data && (
         <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
           <Row label="Version">
-            Lantern {data.app.version} ({data.app.commit})
+            FrameFlow {data.app.version} ({data.app.commit})
           </Row>
           <Row label="Schema">
             {data.database.schema ?? "?"}

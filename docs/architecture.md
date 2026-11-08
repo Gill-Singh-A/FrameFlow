@@ -1,6 +1,6 @@
 # Architecture
 
-Lantern is a modular monolith: one FastAPI process serves the API and the built
+FrameFlow is a modular monolith: one FastAPI process serves the API and the built
 React UI, and owns a SQLite database under `APP_DATA_DIR`.
 
 ```text
@@ -22,11 +22,12 @@ Browser ── /api/v1 ──▶ routers ──▶ services ──▶ SQLAlchemy
 
 ## Decisions
 
-**libtorrent in-process (Phase 2).** libtorrent 2.1.1 ships `manylinux` aarch64
+**libtorrent in-process.** libtorrent 2.1.1 ships `manylinux` aarch64
 wheels for Python 3.13, so no sidecar is needed. A spike on a Raspberry Pi 5 ran two
 real sessions over loopback: 10 mid-file pieces requested through
 `set_piece_deadline` arrived hash-verified in 0.92s, with 2.6 MB of a 64 MB file
-downloaded. The `TorrentEngine` interface in `CLAUDE.md` still isolates the binding.
+downloaded. The `TorrentEngine` interface still isolates the binding, so it could move
+to a sidecar process without touching the rest of the app.
 The spike hit deprecation warnings on `add_torrent(dict)`, `add_files`, and the
 `create_torrent(file_storage)` constructor, so the adapter should use their
 replacements.
@@ -37,22 +38,22 @@ code path leads from a metadata result to a torrent.
 **Artwork references, not URLs.** Columns such as `poster_cache_key` hold
 `<provider>/<ref>`. Each provider validates a reference against a strict pattern
 before mapping it to its own image host, so a client cannot steer the server toward
-an arbitrary address. The browser only ever talks to Lantern. Redirects are off, and
+an arbitrary address. The browser only ever talks to FrameFlow. Redirects are off, and
 files are verified by magic bytes.
 
 **Documentaries.** `is_documentary` is independent of `media_type`, so films
 (`documentary`) and documentary series (`series`) are both represented.
 
 **Single title table.** `MediaItem` holds movies and series; `Season` and `Episode`
-hang off it. `CLAUDE.md` allows this adaptation of its separate `Series` entity.
+hang off it, rather than a separate `Series` entity duplicating a title's fields.
 
 **Match correction rebuilds episodes.** It is refused if the series has episode
 progress, because that progress would point at deleted rows. The refusal is
 deliberate until a safe remapping exists.
 
-**LAN access fails closed.** Enabling it stops startup until authentication exists.
-The Docker image binds `0.0.0.0` only inside the container, and Compose publishes it
-to the host's loopback.
+**LAN access fails closed.** It is off by default, and enabling it without device
+pairing (`LOCAL_AUTH_REQUIRED=false`) stops startup. The Docker image binds `0.0.0.0`
+only inside the container, and Compose publishes it to the host's loopback.
 
 **Host allow-list.** A loopback server is still reachable by DNS rebinding, so
 `HostOriginGuard` checks `Host` on every request and `Origin` on writes and
@@ -87,8 +88,8 @@ catalog's own hosts.
 **Auto-match is deliberately cautious.** It needs a confidence of 0.9 and a 0.1 lead
 over the runner-up, so two films sharing a title are left for the user.
 
-**The manifest is a table, not JSON.** `TorrentFile` replaces the specification's
-`file_manifest_json`. Only video and subtitle files get rows; others are only counted.
+**The manifest is a table, not JSON.** `TorrentFile` rows replace a
+`file_manifest_json` column. Only video and subtitle files get rows; others are only counted.
 
 ## Streaming
 
@@ -240,7 +241,7 @@ look-alikes, single-use, ten minutes long, and stored as SHA-256 hashes, like de
 tokens. Wrong guesses are rate-limited per address and overall and count against all
 live codes, which are void after ten. On a LAN the Host check also accepts IP
 literals, because DNS rebinding needs a name; Origin on writes must match the request's
-own host. Codes come from a trusted browser or from `lantern pair`, which writes to the
+own host. Codes come from a trusted browser or from `frameflow pair`, which writes to the
 database directly, so Docker deployments, where no browser is loopback, can pair
 their first device.
 
@@ -249,7 +250,7 @@ their first device.
 The database is copied with SQLite's online backup API, safe beside a writing server,
 into a 0600 tar.gz with the torrent state, optionally artwork, and a manifest. Restore
 is a command because it replaces the database: the server holds an exclusive `flock`
-on `.lantern.lock` in the data directory, and restore refuses while it is held, which
+on `.frameflow.lock` in the data directory, and restore refuses while it is held, which
 also stops two servers sharing one directory. A restore whitelists archive members,
 checks integrity and that the schema is a revision this version knows, moves the
 current files to `pre-restore-<time>/`, and migrates.
@@ -275,15 +276,15 @@ current files to `pre-restore-<time>/`, and migrates.
 - Conversion has been tested on synthetic files from a local swarm and local web
   seeds, not yet on a full-length film from a public swarm.
 - Device pairing over plain HTTP exposes the cookie to anyone who can watch the LAN
-  traffic. A TLS reverse proxy fixes that; Lantern doesn't terminate TLS itself.
+  traffic. A TLS reverse proxy fixes that; FrameFlow doesn't terminate TLS itself.
 - Paired devices are all equally trusted; there are no per-person roles.
 - When a read times out, the stream ends short and the player reconnects. uvicorn
   still logs that as an ASGI error, although nothing has failed.
 - Removing an inspected magnet's cached folder relies on `delete_data`; Inspect itself
   writes no payload.
 
-- `metadata_cache` entries are never pruned. Growth is slow, but Phase 6 cleanup
-  should cover it.
+- `metadata_cache` entries are never pruned. Growth is slow, but a cleanup job
+  should cover it eventually.
 - Rate limiters and job tracking are in-process. That matches the single-process
   design and would need rework for multiple workers.
 - SQLite returns naive datetimes, so API timestamps lack a UTC offset.

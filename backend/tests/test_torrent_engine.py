@@ -1,4 +1,4 @@
-"""Real libtorrent sessions on loopback. This is the Phase 2 exit criterion."""
+"""Real libtorrent sessions on loopback."""
 
 from __future__ import annotations
 

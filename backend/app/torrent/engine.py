@@ -1,4 +1,4 @@
-"""The torrent engine contract, free of libtorrent types (CLAUDE.md §7.1)."""
+"""The torrent engine contract, free of libtorrent types."""
 
 from __future__ import annotations
 

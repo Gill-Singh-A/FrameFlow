@@ -1,10 +1,10 @@
 services:
-  lantern:
+  frameflow:
     build:
       context: .
       args:
-        LANTERN_BUILD_COMMIT: ${LANTERN_BUILD_COMMIT:-unknown}
-    image: lantern:1.0.0
+        FRAMEFLOW_BUILD_COMMIT: ${FRAMEFLOW_BUILD_COMMIT:-unknown}
+    image: frameflow:1.1.0
     restart: unless-stopped
     env_file:
       - path: .env
@@ -23,11 +23,11 @@ services:
       # "${APP_PORT:-8096}:8096", and pair each device (README, "LAN access").
       - "127.0.0.1:${APP_PORT:-8096}:8096"
       # Torrent peer port, separate from the web port. Nothing listens on it until the
-      # engine first starts. Lantern never opens it on your router.
+      # engine first starts. FrameFlow never opens it on your router.
       - "${TORRENT_LISTEN_PORT:-51413}:${TORRENT_LISTEN_PORT:-51413}/tcp"
       - "${TORRENT_LISTEN_PORT:-51413}:${TORRENT_LISTEN_PORT:-51413}/udp"
     volumes:
-      - lantern-data:/data
+      - frameflow-data:/data
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -37,4 +37,4 @@ services:
       - /tmp
 
 volumes:
-  lantern-data:
+  frameflow-data:

@@ -1,7 +1,7 @@
 """The lawful catalog contract.
 
 A catalog is added only after its terms and rights metadata have been reviewed. Every
-candidate carries what the catalog declares about its rights, which Lantern reports
+candidate carries what the catalog declares about its rights, which FrameFlow reports
 as stated. A title match or a large swarm is never treated as authorization.
 """
 

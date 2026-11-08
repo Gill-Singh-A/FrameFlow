@@ -25,7 +25,7 @@ export function RemoveTitleDialog({
         if (!next) remove.reset();
       }}
       title={`Remove ${title}?`}
-      description="This deletes its details, My List entry, and watch progress from Lantern. Its sources and any downloaded media stay, under Settings → Manage sources. It can't be undone."
+      description="This deletes its details, My List entry, and watch progress from FrameFlow. Its sources and any downloaded media stay, under Settings → Manage sources. It can't be undone."
     >
       {remove.isError && (
         <p role="alert" className="text-sm text-danger">

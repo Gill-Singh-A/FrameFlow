@@ -125,7 +125,7 @@ const tracks = (overrides: Partial<Tracks> = {}): Tracks => ({
 });
 
 function open(body: PlaybackSession, routes: Record<string, unknown> = {}) {
-  sessionStorage.setItem(`lantern.playback.${ID}`, "tok");
+  sessionStorage.setItem(`frameflow.playback.${ID}`, "tok");
   return stubApi({
     [`GET ${BASE}`]: { body },
     [`GET ${BASE}/tracks`]: { body: tracks() },
@@ -165,7 +165,7 @@ describe("Direct play negotiation", () => {
     expect(calls.find((c) => c.key === `POST ${BASE}/delivery`)?.body).toEqual({ mode: "hls" });
     expect(element.getAttribute("src")).toBe("blob:converted"); // never the direct stream
     expect(hlsInstances[0]).toMatchObject({ url: hls().playlist_url, start: 30 });
-    expect(screen.getByText(/so Lantern is converting it/)).toBeVisible();
+    expect(screen.getByText(/so FrameFlow is converting it/)).toBeVisible();
   });
 
   it("converts when no browser can decode the file, without asking the browser", async () => {

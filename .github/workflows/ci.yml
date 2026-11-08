@@ -50,20 +50,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: >-
-          docker build -t lantern:ci
-          --build-arg LANTERN_BUILD_COMMIT=${GITHUB_SHA::12} .
+          docker build -t frameflow:ci
+          --build-arg FRAMEFLOW_BUILD_COMMIT=${GITHUB_SHA::12} .
       - name: Start the image and wait for its health check
         run: |
-          docker run -d --name lantern-ci -p 127.0.0.1:8096:8096 lantern:ci
+          docker run -d --name frameflow-ci -p 127.0.0.1:8096:8096 frameflow:ci
           for i in $(seq 1 30); do
-            status=$(docker inspect -f '{{.State.Health.Status}}' lantern-ci)
+            status=$(docker inspect -f '{{.State.Health.Status}}' frameflow-ci)
             [ "$status" = healthy ] && break
             sleep 2
           done
-          docker logs lantern-ci
+          docker logs frameflow-ci
           test "$status" = healthy
           curl -fsS http://127.0.0.1:8096/api/v1/health/ready
       - name: Back up and pair from the command line inside the container
         run: |
-          docker exec lantern-ci lantern backup
-          docker exec lantern-ci lantern pair
+          docker exec frameflow-ci frameflow backup
+          docker exec frameflow-ci frameflow pair

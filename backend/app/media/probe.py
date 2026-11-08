@@ -1,4 +1,4 @@
-"""Stream discovery with ffprobe, run on Lantern's own cache file.
+"""Stream discovery with ffprobe, run on FrameFlow's own cache file.
 
 Only a path the torrent engine resolved inside the cache reaches ffprobe, always as
 an argument array with the `file` protocol alone, so nothing it reads can make it

@@ -100,7 +100,7 @@ async def test_backup_create_list_download_and_delete(harness: Harness) -> None:
         assert "app.db" in names and manifest["schema_revision"] == "0004"
         assert TMDB_KEY not in download.content.decode("latin-1")
 
-        for bad in ["../app.db", "lantern-backup-x.tar.gz", "app.db"]:
+        for bad in ["../app.db", "frameflow-backup-x.tar.gz", "app.db"]:
             assert (await app.client.get(f"/api/v1/backups/{bad}")).status_code in {404, 422}
         assert (await app.client.delete(f"/api/v1/backups/{name}")).status_code == 204
         assert (await app.client.get("/api/v1/backups")).json() == []
@@ -196,7 +196,7 @@ def test_restore_refuses_a_backup_from_a_newer_schema(
 
 async def test_second_server_on_the_same_data_refuses_to_start(harness: Harness) -> None:
     async with harness():
-        with pytest.raises(RuntimeError, match="Another Lantern"):
+        with pytest.raises(RuntimeError, match="Another FrameFlow"):
             async with harness():
                 pass
 
@@ -237,3 +237,14 @@ async def test_network_check_reports_each_provider(harness: Harness) -> None:
     names = [r["name"] for r in results]
     assert names[:2] == ["TMDB API", "TMDB images"]
     assert all("reached" in r and "verdict" in r for r in results)
+
+
+async def test_backups_from_before_the_rename_still_list(harness: Harness) -> None:
+    async with harness() as app:
+        name = (await app.client.post("/api/v1/backups", json={})).json()["name"]
+        folder = app.container.settings.backups_dir
+        old = name.replace("frameflow-backup-", "lantern-backup-")
+        (folder / name).rename(folder / old)
+        listed = (await app.client.get("/api/v1/backups")).json()
+        assert [b["name"] for b in listed] == [old]
+        assert (await app.client.get(f"/api/v1/backups/{old}")).status_code == 200

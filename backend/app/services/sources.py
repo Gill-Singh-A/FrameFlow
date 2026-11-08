@@ -137,7 +137,7 @@ class SourceService:
                 .where(MediaSource.availability_status == Availability.INSPECTING)
                 .values(
                     availability_status=Availability.PENDING_METADATA,
-                    status_message="Inspection stopped when Lantern restarted.",
+                    status_message="Inspection stopped when FrameFlow restarted.",
                 )
             )
             await session.commit()

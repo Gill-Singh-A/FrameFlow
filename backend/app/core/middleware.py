@@ -59,7 +59,7 @@ def is_loopback_client(scope: Scope) -> bool:
         return False
 
 
-DEVICE_COOKIE = "lantern_device"
+DEVICE_COOKIE = "frameflow_device"
 # Reachable without pairing: liveness, pairing itself, and the web app's own files
 # (which hold no data; the app asks to pair before showing anything).
 _OPEN_API = frozenset({"/api/v1/health/live", "/api/v1/auth/status", "/api/v1/auth/pair"})
@@ -107,7 +107,7 @@ class DeviceGuard:
             {
                 "error": {
                     "code": "pairing_required",
-                    "message": "Pair this device with Lantern to continue.",
+                    "message": "Pair this device with FrameFlow to continue.",
                 }
             },
             status_code=401,

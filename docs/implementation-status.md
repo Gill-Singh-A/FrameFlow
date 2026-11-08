@@ -2,7 +2,7 @@
 
 Checked means implemented and covered by automated tests.
 
-## Phase 0: Foundation
+## Foundation
 
 - [x] Backend and frontend scaffolds, with linters, formatters, and type checks
 - [x] Configuration validation that fails clearly
@@ -12,7 +12,7 @@ Checked means implemented and covered by automated tests.
 - [x] CI workflow (written; it has not run on GitHub yet)
 - [x] Native development instructions
 
-## Phase 1: Metadata-backed catalog and UI
+## Metadata-backed catalog and UI
 
 - [x] Provider interface with TMDB and TVmaze adapters
 - [x] Timeouts, bounded retries with jitter, pacing, and a circuit breaker
@@ -22,12 +22,12 @@ Checked means implemented and covered by automated tests.
 - [x] Add to library, title pages, seasons and episodes
 - [x] My List, Recently Added, genre pages
 - [x] Manual match correction with scored candidates
-- [x] Continue Watching data and display (seeded in tests; no player writes it yet)
+- [x] Continue Watching, written by the player and shown on Home
 - [x] Loading, empty, success, and failure states
 - [x] Verified by hand against the live TMDB and TVmaze APIs (automated tests use mocks)
 - [ ] OMDb adapter (optional)
 
-## Phase 2: Torrent ingestion and source inspection
+## Torrent ingestion and source inspection
 
 - [x] `TorrentEngine` interface and libtorrent adapter on a dedicated thread
 - [x] Peer session starts on first use; UPnP and NAT-PMP stay off
@@ -46,7 +46,7 @@ Checked means implemented and covered by automated tests.
 - [ ] Metadata exchange seen on a public swarm (a live attempt timed out; local swarm passes)
 - [x] Resume data saved when a session stops, and reused on the next play
 
-## Phase 3: Range streaming and first playback
+## Range streaming and first playback
 
 - [x] Seekable reader that waits only for the pieces each read needs
 - [x] HTTP range endpoint: GET and HEAD, 206, 416, suffix and open ranges, If-Range
@@ -63,7 +63,7 @@ Checked means implemented and covered by automated tests.
 - [x] Verified: local swarm playback in Chromium, and a public-domain film from Internet
       Archive (resume mid-film from an empty cache: 59 s; seek to a new spot: 17 s)
 
-## Phase 4: Source switching and robust playback
+## Source switching and robust playback
 
 - [x] Several authorized sources per title, each with its last real playback result
 - [x] Source switching at the current moment: the new source buffers while the old one
@@ -74,11 +74,11 @@ Checked means implemented and covered by automated tests.
 - [x] Stream discovery with ffprobe: video, audio languages, embedded subtitles
 - [x] External `.srt`, `.ass`, `.ssa`, `.vtt` subtitles, converted to WebVTT safely
 - [x] Subtitle selection, delay, and size in the player
-- [x] Embedded subtitles and audio-track switching (through Phase 5 conversion)
+- [x] Embedded subtitles and audio-track switching (through conversion)
 - [ ] Switching tested on two real public swarms of the same film (tested locally and
       in Chromium against two web-seeded torrents)
 
-## Phase 5: Conversion and series
+## Conversion and series
 
 - [x] Direct-play negotiation: probed codecs described for the browser's canPlayType,
       with conversion when it says no, or when it fails to decode anyway
@@ -98,13 +98,13 @@ Checked means implemented and covered by automated tests.
 - [ ] Hardware-accelerated encoding (CPU only)
 - [ ] Image-based subtitles (PGS, VobSub)
 
-## Phase 6: Hardening and release
+## Hardening and release
 
 - [x] Provider lookups get past DNS-based blocking (DNS over HTTPS, proxy option, TMDB
       host fallback); verified live on a Jio connection that blocks TMDB
 - [x] Cache limit with least-recently-played eviction that never touches what's playing
 - [x] Clear one title's media or all of it, distinct from removing sources or titles
-- [x] Backups with SQLite's online backup API, from the UI and the `lantern` command
+- [x] Backups with SQLite's online backup API, from the UI and the `frameflow` command
 - [x] Restore with the server stopped, strict archive checks, old data moved aside
 - [x] LAN access opt-in, protected by device pairing; off by default
 - [x] Diagnostics: versions, build, schema, tools, engine, network path, providers,

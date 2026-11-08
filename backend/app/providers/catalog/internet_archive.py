@@ -2,7 +2,7 @@
 
 An item qualifies only through its own `licenseurl` metadata: a Creative Commons
 license or a public-domain mark. Items without one are excluded even when they look
-old, because Lantern does not guess at rights.
+old, because FrameFlow does not guess at rights.
 """
 
 from __future__ import annotations

@@ -43,9 +43,9 @@ export function Layout() {
         }`}
       >
         <div className="flex h-16 items-center gap-8 px-4 md:px-10">
-          <Link to="/" aria-label="Lantern home" className="flex items-center gap-2">
+          <Link to="/" aria-label="FrameFlow home" className="flex items-center gap-2">
             <Flame aria-hidden className="size-6 fill-glow text-glow" />
-            <span className="font-display text-xl font-bold tracking-tight">Lantern</span>
+            <span className="font-display text-xl font-bold tracking-tight">FrameFlow</span>
           </Link>
           <nav aria-label="Primary" className="hidden items-center gap-6 md:flex">
             {links.map(({ to, label }) => (

@@ -1,7 +1,7 @@
 """Playback against a real libtorrent swarm on loopback, with a real FFmpeg-made MP4.
 
-These are the Phase 3 exit criteria: playback starts before the download completes,
-ranges are served correctly, seeks move piece priorities, and stalls recover.
+They show that playback starts before the download completes, ranges are served
+correctly, seeks move piece priorities, and stalls recover.
 """
 
 from __future__ import annotations

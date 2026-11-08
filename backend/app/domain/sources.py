@@ -40,6 +40,6 @@ def ensure_startable(state: str) -> None:
     if state not in STARTABLE_STATES:
         raise AppError(
             "source_not_authorized",
-            "This source has no usable authorization, so Lantern will not contact its swarm.",
+            "This source has no usable authorization, so FrameFlow will not contact its swarm.",
             403,
         )

@@ -12,8 +12,8 @@ test("an unpaired LAN browser must pair, and unpairing locks it out again", asyn
   const lan = `http://${address}:8298`;
   await page.goto(lan);
   await expect(page.getByRole("heading", { name: "Pair this device" })).toBeVisible();
-  if (process.env.LANTERN_SCREENSHOTS) {
-    await page.screenshot({ path: `${process.env.LANTERN_SCREENSHOTS}/pairing.png` });
+  if (process.env.FRAMEFLOW_SCREENSHOTS) {
+    await page.screenshot({ path: `${process.env.FRAMEFLOW_SCREENSHOTS}/pairing.png` });
   }
   // Nothing from the library is reachable before pairing.
   expect((await page.request.get(`${lan}/api/v1/media`)).status()).toBe(401);
@@ -33,7 +33,7 @@ test("an unpaired LAN browser must pair, and unpairing locks it out again", asyn
   await expect(page.getByRole("navigation").first()).toBeVisible();
 
   // The cookie can't be read by scripts on the page.
-  expect(await page.evaluate(() => document.cookie)).not.toContain("lantern_device");
+  expect(await page.evaluate(() => document.cookie)).not.toContain("frameflow_device");
   expect((await page.request.get(`${lan}/api/v1/media`)).status()).toBe(200);
 
   await page.goto(`${lan}/settings`);

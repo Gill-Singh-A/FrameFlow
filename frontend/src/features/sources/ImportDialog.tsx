@@ -101,7 +101,7 @@ export function ImportDialog({
           className="mt-0.5 size-4 shrink-0 accent-glow"
         />
         <span>
-          I own this media or am otherwise authorized to access it. Lantern records this
+          I own this media or am otherwise authorized to access it. FrameFlow records this
           confirmation locally. It can't verify rights for you.
         </span>
       </label>

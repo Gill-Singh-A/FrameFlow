@@ -17,9 +17,9 @@ const state = (page: Page) =>
     };
   });
 
-// Set LANTERN_SCREENSHOTS to a directory to keep pictures of the menus for review.
+// Set FRAMEFLOW_SCREENSHOTS to a directory to keep pictures of the menus for review.
 async function snap(page: Page, name: string) {
-  const directory = process.env.LANTERN_SCREENSHOTS;
+  const directory = process.env.FRAMEFLOW_SCREENSHOTS;
   if (directory) await page.screenshot({ path: path.join(directory, `${name}.png`) });
 }
 
@@ -45,7 +45,7 @@ test("a season pack the browser can't decode plays converted, then on to the nex
   // Nothing watched yet, so the first episode is up next.
   await page.getByRole("button", { name: /^Play S1 E1/ }).click();
   await expect(page).toHaveURL(/\/watch\//);
-  await expect(page.getByText(/so Lantern is converting it/)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/so FrameFlow is converting it/)).toBeVisible({ timeout: 60_000 });
   await expect.poll(async () => (await state(page)).time, { timeout: 120_000 }).toBeGreaterThan(2);
   const playing = await state(page);
   expect(playing.src).toMatch(/^blob:/); // hls.js through Media Source Extensions

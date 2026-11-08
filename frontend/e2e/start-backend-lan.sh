@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A second backend with LAN access on, for the pairing spec. It binds all interfaces so
+# A second backend with LAN access on, for the pairing test. It binds all interfaces so
 # the browser can reach it by this machine's LAN address, as another device would.
 set -euo pipefail
 cd "$(dirname "$0")/../../backend"

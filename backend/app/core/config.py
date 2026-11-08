@@ -119,7 +119,7 @@ class Settings(BaseSettings):
     def _validate_exposure(self) -> Self:
         if self.enable_lan_access and not self.local_auth_required:
             raise ValueError(
-                "ENABLE_LAN_ACCESS=true needs LOCAL_AUTH_REQUIRED=true. Lantern will not "
+                "ENABLE_LAN_ACCESS=true needs LOCAL_AUTH_REQUIRED=true. FrameFlow will not "
                 "serve a network without device pairing."
             )
         if (
@@ -128,7 +128,7 @@ class Settings(BaseSettings):
             and not self.enable_lan_access
         ):
             raise ValueError(
-                f"APP_HOST={self.app_host!r} is not a loopback address. Lantern binds to "
+                f"APP_HOST={self.app_host!r} is not a loopback address. FrameFlow binds to "
                 "127.0.0.1 unless ENABLE_LAN_ACCESS=true."
             )
         return self

@@ -3,7 +3,7 @@
 Pure functions only. The transcoder that runs FFmpeg lives in `transcoder.py`.
 
 Segments sit on a fixed grid: segment *n* always starts at n times the segment length, with
-a keyframe forced at each boundary. That lets Lantern publish the whole playlist up
+a keyframe forced at each boundary. That lets FrameFlow publish the whole playlist up
 front from the probed duration, and restart FFmpeg at any segment when the viewer
 seeks, without the new segments disagreeing with the old ones. Timestamps are copied
 from the input so restarted runs line up on the same timeline.
@@ -113,7 +113,7 @@ def ffmpeg_arguments(
 ) -> list[str]:
     """One run, from a segment boundary to the end of the file.
 
-    Every value here comes from Lantern itself: the loopback gateway URL, the session's
+    Every value here comes from FrameFlow itself: the loopback gateway URL, the session's
     own directory, and validated integers. Nothing from the torrent reaches the
     command line, and only the http and tcp protocols are allowed for input.
     """

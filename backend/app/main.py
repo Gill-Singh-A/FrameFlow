@@ -45,7 +45,7 @@ DATA_SUBDIRECTORIES = (
     "logs",
     "backups",
 )
-USER_AGENT = f"Lantern/{__version__} (self-hosted)"
+USER_AGENT = f"FrameFlow/{__version__} (self-hosted)"
 
 
 def prepare_data_dir(settings: Settings) -> None:
@@ -86,7 +86,7 @@ def create_app(
         data_lock = DataLock(settings.data_dir)
         if not data_lock.acquire():
             raise RuntimeError(
-                f"Another Lantern is using {settings.data_dir}. Stop it, or set APP_DATA_DIR."
+                f"Another FrameFlow is using {settings.data_dir}. Stop it, or set APP_DATA_DIR."
             )
         await asyncio.to_thread(run_migrations, settings.resolved_database_url)
         engine = create_engine(settings.resolved_database_url)
@@ -160,7 +160,7 @@ def create_app(
                 data_lock.release()
 
     app = FastAPI(
-        title="Lantern",
+        title="FrameFlow",
         version=__version__,
         lifespan=lifespan,
         docs_url="/api/docs",

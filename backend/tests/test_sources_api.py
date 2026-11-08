@@ -502,7 +502,7 @@ async def test_real_engine_stays_idle_through_import(harness: Harness, fixture: 
 async def test_magnet_inspection_end_to_end_with_real_swarm(
     harness: Harness, fixture: Fixture, tmp_path: Path
 ) -> None:
-    """Phase 2 exit criterion: add, inspect, and select, with nothing downloaded."""
+    """Add, inspect, and select, with nothing downloaded."""
     seeder = LocalSeeder(fixture)
     engines: list[LibtorrentEngine] = []
 

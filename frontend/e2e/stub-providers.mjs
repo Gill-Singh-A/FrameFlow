@@ -66,7 +66,7 @@ const CATALOG = [
   row(1, "The Clockwork Orchard", "movie", 1998, 18),
   row(2, "Emberfall", "tv", 2015, 18),
   row(3, "Deep Currents", "movie", 2019, 99),
-  row(4, "Lantern Test Reel", "movie", 2021, 18),
+  row(4, "FrameFlow Test Reel", "movie", 2021, 18),
 ];
 
 function movie(entry) {

@@ -37,7 +37,7 @@ def _require_trusted(container: ContainerDep, request: Request) -> DeviceIdentit
         raise AppError("lan_disabled", "LAN access is off, so there is nothing to pair.", 409)
     local, device = _state(request)
     if not local and device is None:
-        raise AppError("pairing_required", "Pair this device with Lantern to continue.", 401)
+        raise AppError("pairing_required", "Pair this device with FrameFlow to continue.", 401)
     return device
 
 
