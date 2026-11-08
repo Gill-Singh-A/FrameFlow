@@ -822,10 +822,11 @@ export function PlayerPage() {
         </div>
 
         <div className="space-y-2 p-4">
-          <div className="relative flex items-center">
+          <div className="relative flex h-5 items-center">
+            <div aria-hidden className="pointer-events-none absolute inset-x-0 h-1 rounded-full bg-paper/10" />
             <div
               aria-hidden
-              className="pointer-events-none absolute left-0 h-1 rounded bg-paper/30"
+              className="pointer-events-none absolute left-0 h-1 rounded-full bg-paper/40"
               style={{ width: duration ? `${Math.min(buffered / duration, 1) * 100}%` : 0 }}
             />
             <input
