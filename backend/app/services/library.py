@@ -179,6 +179,9 @@ async def remove_item(session: AsyncSession, item_id: str) -> None:
     item = await session.get(MediaItem, item_id)
     if item is None:
         raise NotFoundError("media_not_found", "This title is not in your library.")
+    await session.execute(
+        delete(PlaybackProgress).where(PlaybackProgress.media_item_id == item_id)
+    )
     await session.delete(item)
     await session.commit()
 

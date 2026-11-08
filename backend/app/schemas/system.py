@@ -48,17 +48,24 @@ class ConversionInfo(BaseModel):
     max_sessions: int
 
 
+class TorrentSearchInfo(BaseModel):
+    any_enabled: bool
+    auto_source_enabled: bool
+
+
 class SettingsResponse(BaseModel):
     featured_enabled: bool
     next_episode_countdown_seconds: int
     metadata_providers: list[ProviderInfo]
     torrent_engine: TorrentEngineInfo
     conversion: ConversionInfo
+    torrent_search: TorrentSearchInfo
 
 
 class SettingsPatch(BaseModel):
     featured_enabled: bool | None = None
     next_episode_countdown_seconds: int | None = Field(default=None, ge=0, le=60)
+    auto_source_enabled: bool | None = None
 
 
 class SourceCacheOut(BaseModel):

@@ -169,6 +169,10 @@ export interface AppSettings {
     default_profile: string;
     max_sessions: number;
   };
+  torrent_search: {
+    any_enabled: boolean;
+    auto_source_enabled: boolean;
+  };
 }
 
 export interface Ready {
@@ -274,6 +278,7 @@ export interface PlaybackSession {
   source_id: string;
   source_name: string;
   file_name: string;
+  media_title: string;
   content_type: string;
   playability: Playability;
   status: SessionStatus;

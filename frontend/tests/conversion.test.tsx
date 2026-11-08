@@ -78,6 +78,7 @@ const session = (overrides: Partial<PlaybackSession> = {}): PlaybackSession => (
   source_id: "s",
   source_name: "Open Film",
   file_name: "film.mkv",
+  media_title: "Open Film",
   content_type: "video/x-matroska",
   playability: "browser_dependent",
   status: "ready",
@@ -138,7 +139,7 @@ function open(body: PlaybackSession, routes: Record<string, unknown> = {}) {
   });
 }
 
-const video = () => screen.findByLabelText(/film\./) as Promise<HTMLVideoElement>;
+const video = () => screen.findByLabelText("Open Film") as Promise<HTMLVideoElement>;
 
 beforeEach(() => {
   hlsInstances.length = 0;

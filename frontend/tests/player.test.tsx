@@ -17,6 +17,7 @@ const session = (overrides: Partial<PlaybackSession> = {}): PlaybackSession => (
   source_id: "s",
   source_name: "Open Film",
   file_name: "film.mp4",
+  media_title: "Open Film",
   content_type: "video/mp4",
   playability: "direct",
   status: "buffering",
@@ -201,7 +202,7 @@ describe("Player", () => {
   it("attaches the stream only once ready, and resumes the saved position", async () => {
     openPlayer(session({ status: "ready", resume_position_seconds: 42 }));
     renderAt(`/watch/${ID}`);
-    const video = (await screen.findByLabelText("film.mp4")) as HTMLVideoElement;
+    const video = (await screen.findByLabelText("Open Film")) as HTMLVideoElement;
     await waitFor(() => expect(video.getAttribute("src")).toContain("/stream?token=tok"));
     expect(video.currentTime).toBe(42);
   });
@@ -210,7 +211,7 @@ describe("Player", () => {
     openPlayer(session());
     renderAt(`/watch/${ID}`);
     await screen.findByText(/Getting the video ready/);
-    const video = (await screen.findByLabelText("film.mp4")) as HTMLVideoElement;
+    const video = (await screen.findByLabelText("Open Film")) as HTMLVideoElement;
     expect(video.getAttribute("src")).toBeNull();
     expect(screen.getByRole("button", { name: "Play" })).toBeDisabled();
   });
@@ -226,7 +227,7 @@ describe("Player", () => {
   it("supports keyboard control", async () => {
     openPlayer(session({ status: "ready" }));
     renderAt(`/watch/${ID}`);
-    const video = (await screen.findByLabelText("film.mp4")) as HTMLVideoElement;
+    const video = (await screen.findByLabelText("Open Film")) as HTMLVideoElement;
     await waitFor(() => expect(video.getAttribute("src")).toBeTruthy());
     await waitFor(() => expect(screen.getByRole("button", { name: "Pause" })).toBeVisible());
 
@@ -244,7 +245,7 @@ describe("Player", () => {
   it("shows a buffering indicator when the stream waits", async () => {
     openPlayer(session({ status: "ready" }));
     renderAt(`/watch/${ID}`);
-    const video = (await screen.findByLabelText("film.mp4")) as HTMLVideoElement;
+    const video = (await screen.findByLabelText("Open Film")) as HTMLVideoElement;
     await waitFor(() => expect(video.getAttribute("src")).toBeTruthy());
     fireEvent(video, new Event("waiting"));
     expect(await screen.findByText("Buffering")).toBeVisible();
@@ -255,7 +256,7 @@ describe("Player", () => {
   it("reconnects after a network error, from the last position", async () => {
     openPlayer(session({ status: "ready" }));
     renderAt(`/watch/${ID}`);
-    const video = (await screen.findByLabelText("film.mp4")) as HTMLVideoElement;
+    const video = (await screen.findByLabelText("Open Film")) as HTMLVideoElement;
     await waitFor(() => expect(video.getAttribute("src")).toBeTruthy());
     video.currentTime = 33;
     fireEvent(video, new Event("timeupdate"));
@@ -270,7 +271,7 @@ describe("Player", () => {
   it("gives up after repeated network errors and says so", async () => {
     openPlayer(session({ status: "ready" }));
     renderAt(`/watch/${ID}`);
-    const video = (await screen.findByLabelText("film.mp4")) as HTMLVideoElement;
+    const video = (await screen.findByLabelText("Open Film")) as HTMLVideoElement;
     await waitFor(() => expect(video.getAttribute("src")).toBeTruthy());
     Object.defineProperty(video, "error", { configurable: true, value: { code: 2 } });
     for (let attempt = 0; attempt < 4; attempt += 1) fireEvent(video, new Event("error"));
@@ -286,7 +287,7 @@ describe("Player", () => {
       [`POST /playback/sessions/${ID}/delivery`]: { body: converted },
     });
     renderAt(`/watch/${ID}`);
-    const video = (await screen.findByLabelText("film.mp4")) as HTMLVideoElement;
+    const video = (await screen.findByLabelText("Open Film")) as HTMLVideoElement;
     await waitFor(() => expect(video.getAttribute("src")).toContain("/stream"));
     Object.defineProperty(video, "error", {
       value: { code: 4 }, // MEDIA_ERR_SRC_NOT_SUPPORTED
@@ -301,7 +302,7 @@ describe("Player", () => {
   it("keeps statistics off until asked, and Escape hides them", async () => {
     openPlayer(session({ status: "ready" }));
     renderAt(`/watch/${ID}`);
-    await screen.findByLabelText("film.mp4");
+    await screen.findByLabelText("Open Film");
     expect(screen.queryByLabelText("Playback statistics", { selector: "dl" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Playback statistics" }));
     const panel = screen.getByLabelText("Playback statistics", { selector: "dl" });
@@ -319,7 +320,7 @@ describe("Player", () => {
       "GET /sources": sourcesPage(),
     });
     renderAt(`/watch/${ID}`);
-    await screen.findByLabelText("film.mp4");
+    await screen.findByLabelText("Open Film");
     await userEvent.click(screen.getByRole("button", { name: "Stop and delete downloaded data" }));
     const dialog = await screen.findByRole("dialog");
     expect(calls.some((c) => c.key.startsWith("DELETE"))).toBe(false);
@@ -337,7 +338,7 @@ describe("Player", () => {
       "GET /sources": sourcesPage(),
     });
     renderAt(`/watch/${ID}`);
-    const video = (await screen.findByLabelText("film.mp4")) as HTMLVideoElement;
+    const video = (await screen.findByLabelText("Open Film")) as HTMLVideoElement;
     await waitFor(() => expect(video.getAttribute("src")).toBeTruthy());
     await userEvent.click(screen.getByRole("button", { name: "Back" }));
     await waitFor(() => expect(calls.some((c) => c.key.startsWith("DELETE"))).toBe(true));

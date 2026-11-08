@@ -87,6 +87,7 @@ class Settings(BaseSettings):
     torrent_search_eztv_enabled: bool = False
     torrent_search_eztv_url: str = "https://eztv.re"
     torrent_search_timeout_seconds: float = Field(default=10.0, gt=0, le=30)
+    torrent_search_auto_source: bool = True
 
     # Playback
     playback_startup_buffer_seconds: int = Field(default=20, ge=1, le=300)

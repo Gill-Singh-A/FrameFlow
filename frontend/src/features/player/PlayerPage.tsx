@@ -659,7 +659,7 @@ export function PlayerPage() {
     >
       <video
         ref={video}
-        aria-label={data?.file_name ?? "Video"}
+        aria-label={data?.media_title ?? data?.file_name ?? "Video"}
         className={`size-full cues-${cueSize}`}
         playsInline
         onClick={toggle}
@@ -818,7 +818,7 @@ export function PlayerPage() {
           >
             <ArrowLeft aria-hidden className="size-6" />
           </button>
-          <p className="truncate font-display text-lg">{data?.file_name}</p>
+          <p className="truncate font-display text-lg">{data?.media_title ?? data?.file_name}</p>
         </div>
 
         <div className="space-y-2 p-4">

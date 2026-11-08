@@ -495,6 +495,10 @@ describe("Browse, My List, Settings", () => {
             dht_enabled: true,
             pex_enabled: true,
           },
+          torrent_search: {
+            any_enabled: false,
+            auto_source_enabled: false,
+          },
           metadata_providers: [
             {
               id: "tmdb",
@@ -515,6 +519,10 @@ describe("Browse, My List, Settings", () => {
             ffmpeg_found: true,
             default_profile: "720p",
             max_sessions: 1,
+          },
+          torrent_search: {
+            any_enabled: false,
+            auto_source_enabled: false,
           },
           metadata_providers: [],
           torrent_engine: {

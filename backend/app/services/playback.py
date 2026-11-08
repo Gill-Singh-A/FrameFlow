@@ -116,6 +116,7 @@ class LiveSession:
     file_id: str
     file_index: int
     file_name: str
+    media_title: str
     format: Format
     geometry: FileGeometry
     reader: SeekableTorrentReader
@@ -281,6 +282,20 @@ class PlaybackManager:
                 return float(item.runtime_seconds)
         return None
 
+    async def _media_title(self, media_id: str, episode_id: str | None) -> str:
+        async with self.sessions() as session:
+            item = await session.get(MediaItem, media_id)
+            title = item.title if item else "Unknown"
+            if episode_id and item:
+                full = await library.get_item(session, media_id)
+                episode = series.find(full, episode_id)
+                if episode:
+                    label = series.episode_label(episode)
+                    if episode.title:
+                        return f"{title} — {label}: {episode.title}"
+                    return f"{title} — {label}"
+        return title
+
     async def create(
         self,
         source_id: str,
@@ -406,6 +421,7 @@ class PlaybackManager:
                 resume_at = await progress_service.resume_position(
                     session, media_id, file.episode_id
                 )
+        media_title = await self._media_title(media_id, file.episode_id)
         live = LiveSession(
             id=str(uuid.uuid4()),
             token=secrets.token_urlsafe(32),
@@ -416,6 +432,7 @@ class PlaybackManager:
             file_id=file.id,
             file_index=file.torrent_file_index,
             file_name=PurePosixPath(file.relative_path).name,
+            media_title=media_title,
             format=format_for(file.relative_path),
             geometry=geometry,
             reader=reader,

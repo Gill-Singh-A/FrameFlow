@@ -33,3 +33,4 @@ class JobKind(StrEnum):
     ARTWORK_CACHE = "artwork_cache"
     TORRENT_INSPECT = "torrent_inspect"
     METADATA_MATCH = "metadata_match"
+    TORRENT_SEARCH = "torrent_search"

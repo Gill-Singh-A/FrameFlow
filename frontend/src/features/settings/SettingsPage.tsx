@@ -89,6 +89,26 @@ export function SettingsPage() {
           </Section>
 
           <Section title="Sources">
+            {data.torrent_search.any_enabled && (
+              <label className="mb-4 flex items-center justify-between gap-4 text-sm">
+                <span>
+                  <span className="block font-medium">Auto-source</span>
+                  <span className="text-muted">
+                    When you add a title, automatically find and inspect the best torrent so it's
+                    ready to play.
+                  </span>
+                </span>
+                <input
+                  type="checkbox"
+                  className="size-5 accent-glow"
+                  checked={data.torrent_search.auto_source_enabled}
+                  disabled={update.isPending}
+                  onChange={(event) =>
+                    update.mutate({ auto_source_enabled: event.target.checked })
+                  }
+                />
+              </label>
+            )}
             <p className="mb-3 text-sm text-muted">
               Torrent files, magnet links, and open catalogs you have added.
             </p>

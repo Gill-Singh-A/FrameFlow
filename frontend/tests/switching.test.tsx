@@ -68,6 +68,7 @@ const session = (id: string, src: string, overrides: Partial<PlaybackSession> = 
   source_id: src,
   source_name: `Release ${src.slice(0, 1)}`,
   file_name: "Reel.mp4",
+  media_title: "Reel",
   content_type: "video/mp4",
   playability: "direct" as const,
   status: "ready" as const,
@@ -180,7 +181,7 @@ function openOld(extra: Record<string, unknown> = {}) {
 }
 
 async function playing() {
-  const video = (await screen.findByLabelText("Reel.mp4")) as HTMLVideoElement;
+  const video = (await screen.findByLabelText("Reel")) as HTMLVideoElement;
   await waitFor(() => expect(video.getAttribute("src")).toContain(OLD));
   return video;
 }
@@ -215,10 +216,10 @@ describe("Switching sources in the player", () => {
       }),
     );
     await waitFor(
-      () => expect(screen.getByLabelText("Reel.mp4").getAttribute("src")).toContain(NEW),
+      () => expect(screen.getByLabelText("Reel").getAttribute("src")).toContain(NEW),
       { timeout: 5000 },
     );
-    const next = screen.getByLabelText("Reel.mp4") as HTMLVideoElement;
+    const next = screen.getByLabelText("Reel") as HTMLVideoElement;
     await waitFor(() => expect(next.getAttribute("src")).toContain(NEW), { timeout: 5000 });
     expect(next.currentTime).toBe(41);
     expect(await screen.findByText(/7s longer, so the scene may not line up/)).toBeVisible();

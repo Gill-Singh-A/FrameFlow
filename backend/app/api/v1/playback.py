@@ -94,6 +94,7 @@ def to_out(manager: PlaybackManager, live: LiveSession) -> SessionOut:
         source_id=live.source_id,
         source_name=live.source_name,
         file_name=live.file_name,
+        media_title=live.media_title,
         content_type=live.format.content_type,
         playability=live.format.playability,
         status=live.status,

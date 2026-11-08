@@ -65,6 +65,7 @@ class SessionOut(BaseModel):
     source_id: str
     source_name: str
     file_name: str
+    media_title: str
     content_type: str
     playability: Playability
     status: SessionStatus

@@ -311,6 +311,11 @@ class SourceService:
             await self._require_media(session, media_id)
             existing = await self._existing(session, magnet.info_hash)
             if existing:
+                if media_id and existing.media_item_id is None:
+                    existing_id = existing.id
+                    await session.commit()
+                    await self.attach(existing_id, media_id)
+                    return existing_id, False
                 return existing.id, False
             source = MediaSource(
                 media_item_id=media_id,

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Path, Query, Response, status
@@ -7,6 +8,7 @@ from fastapi import APIRouter, Path, Query, Response, status
 from app.api.deps import ContainerDep, PageParam, PageSizeParam, SessionDep
 from app.api.v1.catalog import provider_statuses, result_fields
 from app.api.v1.sources import outs
+from app.core.errors import AppError
 from app.db.models import MediaItem, PlaybackProgress
 from app.domain.enums import MediaType
 from app.domain.matching import MatchQuery
@@ -28,8 +30,9 @@ from app.schemas.catalog import (
     UpNextOut,
 )
 from app.schemas.common import Page
-from app.services import catalog, library, series
+from app.services import app_settings, catalog, library, series
 from app.services.artwork import artwork_url, schedule_artwork
+from app.services.torrent_search import schedule_auto_source
 
 router = APIRouter(prefix="/media", tags=["media"])
 
@@ -154,6 +157,12 @@ async def add_to_library(
         await schedule_artwork(
             container.jobs, container.artwork, item.id, library.artwork_refs(details)
         )
+        prefs = await app_settings.get_preferences(session)
+        auto_pref = prefs[app_settings.AUTO_SOURCE_ENABLED]
+        config_default = container.settings.torrent_search_auto_source
+        auto_on = auto_pref if isinstance(auto_pref, bool) else config_default
+        if auto_on:
+            await schedule_auto_source(container.jobs, container.torrent_search, item.id)
     else:
         response.status_code = status.HTTP_200_OK
     return AddToLibraryResponse(id=item.id, created=created)
@@ -168,8 +177,14 @@ async def get_media(container: ContainerDep, session: SessionDep, media_id: Medi
 
 
 @router.delete("/{media_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def remove_media(session: SessionDep, media_id: MediaId) -> None:
-    """Removes a title and its progress from the library. The UI confirms first."""
+async def remove_media(
+    container: ContainerDep, session: SessionDep, media_id: MediaId
+) -> None:
+    """Removes a title, its sources, and its progress from the library."""
+    sources, _ = await container.sources.list_sources(page=1, page_size=500, media_id=media_id)
+    for source in sources:
+        with contextlib.suppress(AppError):
+            await container.sources.remove(source.id, delete_data=True)
     await library.remove_item(session, media_id)
 
 
