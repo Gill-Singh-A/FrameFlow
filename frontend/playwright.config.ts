@@ -44,5 +44,11 @@ export default defineConfig({
       reuseExistingServer: false,
       timeout: 60_000,
     },
+    {
+      command: "bash e2e/start-backend-lan.sh",
+      url: "http://127.0.0.1:8298/api/v1/health/live",
+      reuseExistingServer: false,
+      timeout: 60_000,
+    },
   ],
 });
