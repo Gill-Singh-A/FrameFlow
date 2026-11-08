@@ -195,6 +195,9 @@ class PlaybackManager:
         self._sweeper: asyncio.Task[None] | None = None
         self.gateway = MediaGateway()
 
+    def is_playing(self, source_id: str) -> bool:
+        return any(s.source_id == source_id for s in self.live.values())
+
     # Sizes derived from configured seconds and the current bitrate estimate.
     def startup_bytes(self, live: LiveSession) -> int:
         wanted = int(self.settings.playback_startup_buffer_seconds * live.byte_rate)
@@ -984,7 +987,8 @@ class PlaybackManager:
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(live.streams_idle.wait(), CLOSE_WAIT_SECONDS)
         resume = None
-        if self.engine.is_active(live.source_id):
+        download_active = self.sources.is_downloading(live.source_id)
+        if self.engine.is_active(live.source_id) and not download_active:
             resume = await self.engine.remove(live.handle, delete_data=delete_data)
         resume_path = self._resume_path(live.source_id)
         if delete_data:

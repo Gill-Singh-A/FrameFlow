@@ -1,7 +1,22 @@
-import { CircleAlert, FileText, Film, LoaderCircle, Search, Trash2 } from "lucide-react";
+import {
+  CircleAlert,
+  Download,
+  FileText,
+  Film,
+  LoaderCircle,
+  Search,
+  Square,
+  Trash2,
+} from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
-import { useInspectSource, useRemoveSource, useSelectFiles } from "../../api/hooks";
+import {
+  useInspectSource,
+  useRemoveSource,
+  useSelectFiles,
+  useStartDownload,
+  useStopDownload,
+} from "../../api/hooks";
 import type { Availability, Source, SourceFile } from "../../api/types";
 import { Button } from "../../components/Button";
 import { Modal } from "../../components/Modal";
@@ -171,10 +186,32 @@ function RemoveDialog({
   );
 }
 
+function DownloadProgress({ source }: { source: Source }) {
+  const { health } = source;
+  if (!health.downloading) return null;
+  const pct = health.download_progress ?? 0;
+  const rate = health.download_rate;
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center justify-between text-xs text-muted">
+        <span>
+          Downloading… {(pct * 100).toFixed(1)}%
+        </span>
+        {rate !== null && rate > 0 && <span>{bytes(rate)}/s</span>}
+      </div>
+      <div className="h-1.5 rounded-full bg-line" role="progressbar" aria-valuenow={Math.round(pct * 100)} aria-valuemin={0} aria-valuemax={100}>
+        <div className="h-full rounded-full bg-glow transition-all" style={{ width: `${pct * 100}%` }} />
+      </div>
+    </div>
+  );
+}
+
 export function SourceCard({ source, showTitle = false }: { source: Source; showTitle?: boolean }) {
   const [removing, setRemoving] = useState(false);
   const [attaching, setAttaching] = useState(false);
   const inspect = useInspectSource();
+  const startDownload = useStartDownload();
+  const stopDownload = useStopDownload();
   const status = source.availability_status;
   const canInspect =
     source.kind === "magnet" && !["ready", "inspecting", "rejected"].includes(status);
@@ -240,9 +277,16 @@ export function SourceCard({ source, showTitle = false }: { source: Source; show
 
       {status === "ready" && usable && <FilePicker source={source} />}
 
+      <DownloadProgress source={source} />
+
       {inspect.isError && (
         <p role="alert" className="text-sm text-danger">
           {inspect.error.message}
+        </p>
+      )}
+      {startDownload.isError && (
+        <p role="alert" className="text-sm text-danger">
+          {startDownload.error.message}
         </p>
       )}
 
@@ -255,6 +299,23 @@ export function SourceCard({ source, showTitle = false }: { source: Source; show
           >
             <Search aria-hidden className="size-4" />
             {status === "pending_metadata" ? "Inspect" : "Try again"}
+          </Button>
+        )}
+        {status === "ready" && usable && !source.health.downloading && (
+          <Button
+            disabled={startDownload.isPending}
+            onClick={() => startDownload.mutate(source.id)}
+          >
+            <Download aria-hidden className="size-4" /> Download
+          </Button>
+        )}
+        {source.health.downloading && (
+          <Button
+            variant="ghost"
+            disabled={stopDownload.isPending}
+            onClick={() => stopDownload.mutate(source.id)}
+          >
+            <Square aria-hidden className="size-4" /> Stop download
           </Button>
         )}
         {showTitle && !source.media_id && (

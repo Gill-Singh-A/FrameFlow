@@ -45,6 +45,7 @@ from app.torrent.engine import (
     TorrentEngineError,
     TorrentHandle,
     TorrentInput,
+    TorrentStatus,
 )
 from app.torrent.parser import ParsedTorrent, parse_torrent
 from app.torrent.validation import ParsedMagnet, TorrentLimits, TorrentValidationError, parse_magnet
@@ -110,6 +111,7 @@ class SourceService:
         self.metadata = metadata
         self.catalog = catalog
         self.artwork = artwork
+        self._downloading: set[str] = set()
         self.limits = TorrentLimits(
             max_metadata_bytes=settings.torrent_max_metadata_bytes,
             max_files=settings.torrent_max_files,
@@ -580,12 +582,89 @@ class SourceService:
         await self.attach(source_id, media_id, confidence)
         return None
 
+    def _resume_path(self, source_id: str) -> Path:
+        return self.settings.torrent_state_dir / f"{source_id}.resume"
+
+    def is_downloading(self, source_id: str) -> bool:
+        return source_id in self._downloading
+
+    async def start_download(self, source_id: str) -> None:
+        """Activates the torrent and selects video files for background download."""
+        source = await self.get(source_id)
+        ensure_startable(self.effective_state(source))
+        if source.availability_status != Availability.READY:
+            raise AppError("source_not_ready", "This source is not ready yet.", 409)
+        torrent_path = self._torrent_path(source_id)
+        resume_path = self._resume_path(source_id)
+        cache = self._cache_path(source_id)
+
+        def load() -> tuple[bytes, bytes | None]:
+            resume = resume_path.read_bytes() if resume_path.is_file() and cache.is_dir() else None
+            return torrent_path.read_bytes(), resume
+
+        try:
+            torrent, resume = await asyncio.to_thread(load)
+        except OSError as exc:
+            raise AppError(
+                "source_unusable", "This source's torrent file is missing.", 409
+            ) from exc
+
+        handle = TorrentHandle(source_id)
+        try:
+            await self.engine.add_torrent(
+                TorrentInput(
+                    source_id,
+                    cache,
+                    torrent_bytes=torrent,
+                    resume_data=resume,
+                    web_seed_hosts=self.web_seed_hosts(source.provider_id),
+                )
+            )
+            video_indices = [f.torrent_file_index for f in source.files if f.media_kind == "video"]
+            if video_indices:
+                await self.engine.select_files(handle, video_indices)
+        except TorrentEngineError as exc:
+            if self.engine.is_active(source_id):
+                await self.engine.remove(handle)
+            status_code = 409 if exc.code == "torrent_sessions_full" else 503
+            raise AppError(exc.code, exc.message, status_code) from exc
+
+        self._downloading.add(source_id)
+        log.info("download_started", source_id=source_id)
+
+    async def stop_download(self, source_id: str, *, keep_active: bool = False) -> None:
+        """Stops the background download, saving resume data for later.
+
+        When *keep_active* is true the torrent stays in the engine (another
+        consumer, such as a playback session, is using it).
+        """
+        self._downloading.discard(source_id)
+        if keep_active or not self.engine.is_active(source_id):
+            return
+        handle = TorrentHandle(source_id)
+        resume = await self.engine.remove(handle)
+        if resume:
+            await asyncio.to_thread(_write_private, self._resume_path(source_id), resume)
+        log.info("download_stopped", source_id=source_id)
+
+    async def download_status(self, source_id: str) -> TorrentStatus | None:
+        """Returns live torrent status when the source is active in the engine."""
+        if not self.engine.is_active(source_id):
+            return None
+        try:
+            return await self.engine.get_status(TorrentHandle(source_id))
+        except TorrentEngineError:
+            return None
+
     async def remove(self, source_id: str, *, delete_data: bool) -> None:
         source = await self.get(source_id)
-        if source.availability_status == Availability.INSPECTING or self.engine.is_active(
-            source_id
-        ):
-            raise AppError("source_busy", "This source is in use. Try again shortly.", 409)
+        if source.availability_status == Availability.INSPECTING:
+            raise AppError("source_busy", "This source is being inspected. Try again shortly.", 409)
+        if self.engine.is_active(source_id):
+            if self.is_downloading(source_id):
+                await self.stop_download(source_id)
+            else:
+                raise AppError("source_busy", "This source is in use. Try again shortly.", 409)
         async with self.sessions() as session:
             row = await session.get(MediaSource, source_id)
             if row is not None:

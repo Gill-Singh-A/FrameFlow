@@ -42,15 +42,30 @@ def provider_name(container: ContainerDep, provider_id: str) -> str:
     return container.catalog.known.get(provider_id, provider_id)
 
 
-def _health(
+async def _health(
     container: ContainerDep, source: MediaSource, last: PlaybackSession | None
 ) -> SourceHealth:
+    active = container.engine_torrent.is_active(source.id)
+    downloading = container.sources.is_downloading(source.id)
+    progress: float | None = None
+    live_rate: int | None = None
+    live_peers: int | None = None
+
+    if active:
+        status = await container.sources.download_status(source.id)
+        if status:
+            progress = status.progress
+            live_rate = status.download_rate
+            live_peers = status.peers
+
     diagnostics = last.diagnostics_json if last else {}
-    rate = diagnostics.get("download_rate")
-    peers = diagnostics.get("peers")
+    rate = live_rate if live_rate is not None else diagnostics.get("download_rate")
+    peers = live_peers if live_peers is not None else diagnostics.get("peers")
     message = diagnostics.get("message")
     return SourceHealth(
-        active=container.engine_torrent.is_active(source.id),
+        active=active,
+        downloading=downloading,
+        download_progress=progress,
         last_status=last.status if last else None,
         last_played_at=last.last_activity_at if last else None,
         download_rate=rate if isinstance(rate, int) else None,
@@ -61,14 +76,14 @@ def _health(
 
 async def outs(container: ContainerDep, sources: Sequence[MediaSource]) -> list[SourceOut]:
     last = await container.sources.last_playback([s.id for s in sources])
-    return [to_out(container, s, last.get(s.id)) for s in sources]
+    return [await to_out(container, s, last.get(s.id)) for s in sources]
 
 
 async def out(container: ContainerDep, source: MediaSource) -> SourceOut:
     return (await outs(container, [source]))[0]
 
 
-def to_out(
+async def to_out(
     container: ContainerDep, source: MediaSource, last: PlaybackSession | None = None
 ) -> SourceOut:
     return SourceOut(
@@ -91,7 +106,7 @@ def to_out(
         file_count=source.file_count,
         hidden_file_count=source.hidden_file_count,
         metadata_match_confidence=source.metadata_match_confidence,
-        health=_health(container, source, last),
+        health=await _health(container, source, last),
         files=[
             SourceFileOut(
                 index=file.torrent_file_index,
@@ -285,6 +300,20 @@ async def attach(container: ContainerDep, source_id: SourceId, body: AttachReque
     else:
         raise AppError("invalid_attach", "Choose a title to attach.", 422)
     return await out(container, await container.sources.get(source_id))
+
+
+@router.post("/{source_id}/download", status_code=status.HTTP_202_ACCEPTED)
+async def start_download(container: ContainerDep, source_id: SourceId) -> SourceOut:
+    """Starts downloading this source's video files in the background."""
+    await container.sources.start_download(source_id)
+    return await out(container, await container.sources.get(source_id))
+
+
+@router.delete("/{source_id}/download", status_code=status.HTTP_204_NO_CONTENT)
+async def stop_download(container: ContainerDep, source_id: SourceId) -> None:
+    """Stops the background download. Resume data is saved."""
+    playing = container.playback.is_playing(source_id)
+    await container.sources.stop_download(source_id, keep_active=playing)
 
 
 @router.delete("/{source_id}", status_code=status.HTTP_204_NO_CONTENT)

@@ -63,6 +63,8 @@ const source = (overrides: Partial<Source> = {}): Source => ({
   metadata_match_confidence: 1,
   health: {
     active: false,
+    downloading: false,
+    download_progress: null,
     last_status: null,
     last_played_at: null,
     download_rate: null,

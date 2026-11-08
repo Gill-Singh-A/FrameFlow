@@ -26,6 +26,8 @@ class SourceHealth(BaseModel):
     """What the last real playback of this source saw. It is not a prediction."""
 
     active: bool
+    downloading: bool
+    download_progress: float | None
     last_status: str | None
     last_played_at: datetime | None
     download_rate: int | None

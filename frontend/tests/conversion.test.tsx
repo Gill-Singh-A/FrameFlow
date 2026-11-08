@@ -386,6 +386,8 @@ const seriesSource = (): Source =>
     last_error: null,
     health: {
       active: false,
+      downloading: false,
+      download_progress: null,
       last_status: null,
       last_played_at: null,
       download_rate: null,

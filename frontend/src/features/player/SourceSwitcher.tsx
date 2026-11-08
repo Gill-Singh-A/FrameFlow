@@ -32,6 +32,10 @@ export function alternatives(sources: Source[], current: PlaybackSession): Alter
 
 export function healthLine(source: Source): string {
   const health = source.health;
+  if (health.downloading) {
+    const pct = health.download_progress ?? 0;
+    return `Downloading ${(pct * 100).toFixed(0)}%`;
+  }
   if (health.active) return "In use now";
   if (!health.last_status) return "Not played yet";
   if (health.download_rate && health.download_rate > 0) {

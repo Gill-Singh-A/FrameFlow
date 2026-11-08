@@ -330,6 +330,8 @@ export interface NextEpisode {
 
 export interface SourceHealth {
   active: boolean;
+  downloading: boolean;
+  download_progress: number | null;
   last_status: string | null;
   last_played_at: string | null;
   download_rate: number | null;

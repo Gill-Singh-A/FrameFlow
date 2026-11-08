@@ -154,6 +154,8 @@ const AUTO_MATCH_WINDOW_MS = 30_000;
 
 /** Polls while the server is working on a source, since that happens in the background. */
 function sourcePollInterval(sources: Source[] | undefined): number | false {
+  const downloading = sources?.some((source) => source.health.downloading);
+  if (downloading) return 3000;
   const busy = sources?.some(
     (source) =>
       source.availability_status === "inspecting" ||
@@ -277,6 +279,22 @@ export function useRemoveSource() {
         method: "DELETE",
       }),
     onSuccess: invalidate,
+  });
+}
+
+export function useStartDownload() {
+  const invalidate = useSourceInvalidation();
+  return useMutation({
+    mutationFn: (id: string) => api<Source>(`/sources/${id}/download`, { method: "POST" }),
+    onSettled: invalidate,
+  });
+}
+
+export function useStopDownload() {
+  const invalidate = useSourceInvalidation();
+  return useMutation({
+    mutationFn: (id: string) => api(`/sources/${id}/download`, { method: "DELETE" }),
+    onSettled: invalidate,
   });
 }
 
