@@ -204,6 +204,56 @@ source, so a season pack keeps playing from one torrent. The player starts the n
 episode only after the current session has stopped, which frees its torrent and
 conversion slots.
 
+## Provider networking
+
+Indian ISPs, among others, block TMDB by answering DNS queries with their own address;
+the servers stay reachable. The shared outbound client, used for providers, artwork,
+catalogs, and web seeds but never torrent peers, gets a custom httpcore network
+backend. It resolves hostnames with DNS over HTTPS against resolvers addressed by IP
+(`1.1.1.1`, `8.8.8.8`), so the lookup needs no DNS of its own, and connects to those
+addresses. httpcore passes the request's hostname separately for TLS, so certificates
+are still checked against the real name, and a wrong answer can only fail to connect.
+Answers outside public unicast space are refused. `auto` falls back to system DNS when
+DoH is unreachable. httpx offers no backend option, so the transport rebuilds its pool
+with httpx's own defaults; a test fails if that internal moves. TMDB also falls back
+between its two API hostnames. Diagnostics tells DNS blocking apart from an outage by
+checking whether the system resolver's addresses accept a connection while the DoH
+addresses do, trying IPv4 first so a missing IPv6 route isn't mistaken for blocking.
+
+## Cache policy
+
+Downloaded media is measured in allocated blocks, since torrent files are sparse until
+their pieces arrive. Every five minutes, and after each session stops, caches beyond
+`PLAYBACK_MAX_CACHE_GIB` are deleted in order of last playback, skipping any torrent
+the engine has open. Resume data goes with its cache, since it describes pieces that
+are gone. There is no per-session limit: keeping only a window of a file would mean
+marking the rest unwanted, and libtorrent then drops seeds and never reconnects (see
+Streaming). A film larger than the limit therefore stays whole until it stops.
+
+## LAN access and pairing
+
+Off by default. With `ENABLE_LAN_ACCESS=true`, a pure ASGI middleware lets loopback
+clients through as before and requires a paired-device cookie on every other API
+request; the web app's own files, liveness, and pairing stay open so the pairing
+screen can load. Pairing codes are 8 characters from a 31-letter alphabet without
+look-alikes, single-use, ten minutes long, and stored as SHA-256 hashes, like device
+tokens. Wrong guesses are rate-limited per address and overall and count against all
+live codes, which are void after ten. On a LAN the Host check also accepts IP
+literals, because DNS rebinding needs a name; Origin on writes must match the request's
+own host. Codes come from a trusted browser or from `lantern pair`, which writes to the
+database directly, so Docker deployments, where no browser is loopback, can pair
+their first device.
+
+## Backups
+
+The database is copied with SQLite's online backup API, safe beside a writing server,
+into a 0600 tar.gz with the torrent state, optionally artwork, and a manifest. Restore
+is a command because it replaces the database: the server holds an exclusive `flock`
+on `.lantern.lock` in the data directory, and restore refuses while it is held, which
+also stops two servers sharing one directory. A restore whitelists archive members,
+checks integrity and that the schema is a revision this version knows, moves the
+current files to `pre-restore-<time>/`, and migrates.
+
 ## Known limitations
 
 - Metadata fetched by Inspect has been proven on the local fixture swarm only.
@@ -224,6 +274,9 @@ conversion slots.
   player swaps, so a switch may briefly exceed `TRANSCODE_MAX_SESSIONS`.
 - Conversion has been tested on synthetic files from a local swarm and local web
   seeds, not yet on a full-length film from a public swarm.
+- Device pairing over plain HTTP exposes the cookie to anyone who can watch the LAN
+  traffic. A TLS reverse proxy fixes that; Lantern doesn't terminate TLS itself.
+- Paired devices are all equally trusted; there are no per-person roles.
 - When a read times out, the stream ends short and the player reconnects. uvicorn
   still logs that as an ASGI error, although nothing has failed.
 - Removing an inspected magnet's cached folder relies on `delete_data`; Inspect itself

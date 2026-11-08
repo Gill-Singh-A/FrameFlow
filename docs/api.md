@@ -48,6 +48,15 @@ Errors always use one envelope. `code` is stable; `message` is safe to display.
 | `GET /playback/sessions/{id}/master.m3u8`, `/media.m3u8` | HLS playlists once `delivery.state` is `ready` |
 | `GET /playback/sessions/{id}/segments/{name}` | A converted segment; names must match `g<generation>-<index>.ts` |
 | `GET /playback/sessions/{id}/next-episode` | The next episode and a source that has it, or `null` |
+| `GET /auth/status` | Whether LAN access is on and this client is trusted (open without pairing) |
+| `POST /auth/pair` | Body `{"code", "name"}`; sets the device cookie (open without pairing; rate-limited) |
+| `POST /auth/pairing-codes` | A one-time code for another device |
+| `GET /auth/devices`, `DELETE /auth/devices/{id}` | Paired devices; unpair one |
+| `GET /cache`, `POST /cache/clear` | Disk use; body `{"source_id"?}` clears one or everything not in use |
+| `GET /backups`, `POST /backups` | List; create with `{"include_artwork"}` |
+| `GET /backups/{name}`, `DELETE /backups/{name}` | Download; delete |
+| `GET /diagnostics`, `GET /diagnostics/export` | Report; the same as a file |
+| `POST /diagnostics/network` | Contacts each provider once and explains DNS blocking |
 
 `POST /playback/sessions` also takes an optional `position_seconds`, which overrides
 the saved position, and `delivery` (`auto`, `direct`, `hls`) with an optional
@@ -57,6 +66,10 @@ can't play the codecs. Each change of profile or audio track increments
 `delivery.generation`; segments from an older generation return 410, which tells the
 player to reload the playlist. A switch returns a separate session: swap to its stream once it
 is `ready`, then stop the old session. Stop the new one instead if it fails.
+
+With LAN access on, every route except `/health/live`, `/auth/status`, and
+`/auth/pair` needs the device cookie from pairing when called from another machine;
+without it the answer is 401 `pairing_required`.
 
 Session routes need the session token, as `X-Playback-Token` or `?token=` (the
 `<video>` element cannot send headers). An unknown session and a wrong token give the

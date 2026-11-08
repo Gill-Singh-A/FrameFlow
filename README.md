@@ -3,11 +3,12 @@
 A self-hosted, local-first streaming app with a Netflix-style interface. The project
 codename is FrameFlow; `CLAUDE.md` is the specification.
 
-**Current state:** you can search metadata, build a library, add authorized torrent
-sources, and **play them while they download**, with seeking, pausing, resume,
-switching between sources mid-film, and subtitles from the torrent. Files the
-browser can play directly work; transcoding is not built yet. See
-[implementation status](docs/implementation-status.md).
+**Version 1.0.0.** Search metadata, build a library, add authorized torrent sources,
+and **play them while they download**: seeking, resume, switching sources mid-film,
+subtitles, conversion of formats the browser can't play, and series with Next
+Episode. Optional LAN access with device pairing, backups, cache limits, and a
+diagnostics page. See [implementation status](docs/implementation-status.md) and
+the [changelog](CHANGELOG.md).
 
 Lantern is for public-domain, openly licensed, and otherwise authorized content. It
 contains no integration with unlicensed torrent indexes.
@@ -49,6 +50,22 @@ FRONTEND_DIST=../frontend/dist uv run uvicorn app.asgi:app --port 8096
 | TMDB | Movies, series | Free key from themoviedb.org, in `TMDB_API_KEY`. |
 
 Without a TMDB key, search still works for series and tells you what is missing.
+
+**If your ISP blocks TMDB** (common in India), there is nothing to do: those ISPs
+block TMDB by faking DNS answers, and Lantern looks provider hostnames up with DNS
+over HTTPS (Cloudflare `1.1.1.1`, then Google `8.8.8.8`), then checks TLS against the
+real hostname as usual. On a Jio connection, `api.themoviedb.org` timed out through
+system DNS and answered in about 0.5 s this way. Settings → Diagnostics → **Check
+connections** shows what your network does. The options:
+
+| Setting | Effect |
+|---|---|
+| `METADATA_DNS=auto` (default) | DNS over HTTPS; system DNS if DoH is unreachable |
+| `METADATA_DNS=doh` | DNS over HTTPS only |
+| `METADATA_DNS=system` | System DNS only. The DoH resolver never sees which providers you use. |
+| `METADATA_PROXY_URL=http://host:port` | Send provider traffic through an HTTP(S) proxy, for networks that block more than DNS |
+
+Only provider, artwork, catalog, and web-seed lookups use this. Torrent peers don't.
 
 ## Sources
 
@@ -127,34 +144,104 @@ npm run build && npm run test:e2e
 On ARM Linux, add `PLAYWRIGHT_CHROMIUM_PATH=/usr/bin/chromium` to the last command.
 Playwright uses a local provider stub and a throwaway database.
 
+## LAN access
+
+Off by default: Lantern answers only this machine. To use it from a TV, phone, or
+another computer on your network:
+
+1. Set `ENABLE_LAN_ACCESS=true` (and `APP_HOST=0.0.0.0` natively). In Docker, also
+   change the port line in `docker-compose.yml` to `"${APP_PORT:-8096}:8096"`. To use
+   a hostname rather than the IP address, list it in `ALLOWED_HOSTS`.
+2. Allow port 8096 on TCP from your LAN in the host firewall. Never forward it on
+   your router: Lantern is not built for the internet.
+3. On the other device, open `http://<server-ip>:8096`. It shows a pairing screen.
+4. Get a code from **Settings → Devices → Pair a device** on a paired device or the
+   server itself, or run `lantern pair` (`docker compose exec lantern lantern pair`).
+   Codes work once, for ten minutes.
+
+The server's own browser is always trusted natively. In Docker every browser pairs,
+because requests reach the container through Docker's network rather than loopback.
+Paired devices can browse, play, change settings, and pair or unpair other devices.
+Unpair them in Settings or with `lantern devices` and `lantern revoke <id>`.
+
+Over plain HTTP on a LAN, the pairing cookie can be read by anyone who can watch
+your network traffic. Use a network you trust, or put Lantern behind a TLS reverse
+proxy (the cookie is marked Secure when the request is HTTPS).
+
+## Storage
+
+**Settings → Storage** shows disk use. Downloaded media is a cache: above
+`PLAYBACK_MAX_CACHE_GIB` (default 30), the titles played longest ago are deleted first.
+A title that is playing is never touched, so one large film can exceed the limit
+until it stops. **Clear** removes one title's media or everything not playing; your
+library, sources, progress, and settings are separate and stay.
+
 ## Data, backup, and restore
 
 Everything lives under `APP_DATA_DIR` (`backend/data` natively, the `lantern-data`
-volume in Docker). In `app.db`, the library, My List, progress, and settings are
-worth keeping, and so is `torrent-state/`, which holds your imported sources.
-`artwork/` and `media-cache/` are caches and can be fetched again.
+volume in Docker).
 
-Back up with SQLite's own mechanism rather than copying a live file:
+| Kept by backups | Disposable |
+|---|---|
+| `app.db`: library, My List, progress, settings, paired devices | `media-cache/`: downloaded media |
+| `torrent-state/`: torrent files, magnet links, resume data, tracker credentials | `hls/`: converted segments |
+| `artwork/`, if you tick **Include artwork** | `artwork/`, otherwise (fetched again) |
+
+Make a backup from **Settings → Backups**, or with `scripts/lantern backup` natively,
+or `docker compose exec lantern lantern backup`. It uses SQLite's online backup, so
+Lantern can keep running. Backups land in `backups/` as `.tar.gz` files readable only
+by you. They contain watch history and tracker credentials, so keep them private.
+
+Restore with Lantern stopped. The current database and torrent state move to
+`pre-restore-<time>/` rather than being deleted.
 
 ```bash
-sqlite3 backend/data/app.db ".backup 'lantern-backup.db'"
+scripts/lantern restore backend/data/backups/lantern-backup-….tar.gz
+
+docker compose stop lantern
+docker compose run --rm lantern lantern restore /data/backups/lantern-backup-….tar.gz
+docker compose start lantern
 ```
 
-To restore, stop Lantern and replace `app.db` with the backup. Delete any `app.db-wal`
-and `app.db-shm` files beside it first.
+A restore refuses archives with unexpected files, links, or unsafe paths, damaged
+databases, and backups from a newer Lantern. An older backup is migrated as it is
+restored.
 
 ## Upgrading
 
-Back up, then pull and rebuild. Migrations run automatically at startup.
+1. Make a backup.
+2. Pull, then `docker compose up -d --build`, or rebuild natively.
+3. Migrations run automatically at startup. [CHANGELOG.md](CHANGELOG.md) lists what
+   each version changes, including anything that needs your attention.
+
+To build a versioned image to keep or move to another machine, run
+`scripts/release.sh` from a clean checkout. It writes
+`dist/lantern-<version>-<arch>.tar.gz` and a checksum; load it with `docker load`.
+
+## Diagnostics
+
+**Settings → Diagnostics** shows the version and build, database schema, FFmpeg,
+the torrent engine and peer port, how provider hostnames are resolved, cache use,
+what is playing, server memory and CPU, and recent problems. **Download diagnostics**
+saves the same report for a bug report. It holds no keys, file paths, titles, or
+viewing history.
 
 ## Security
 
-- Binds to `127.0.0.1`. Other addresses are refused, and LAN access stays disabled
-  until authentication exists.
+- Binds to `127.0.0.1`. LAN access is opt-in, and then every other device must pair.
 - `Host` and `Origin` checks guard against DNS rebinding and cross-site writes.
-- API keys stay on the server and are redacted from logs.
+- API keys and tracker credentials stay on the server and are redacted from logs.
 - No analytics or telemetry. The browser only talks to Lantern, which fetches
   metadata and artwork itself.
+- [docs/threat-model.md](docs/threat-model.md) maps each threat to its defence and
+  its test.
+
+## Platforms
+
+Tested on a Raspberry Pi 5 (Debian 13, arm64), natively and in Docker, with
+Chromium 156. Docker images build for the machine they are built on; amd64 is
+expected to work (libtorrent, FFmpeg, and the Python wheels exist for it) but has
+not been tested here, nor have macOS, Windows, Firefox, or Safari.
 
 More: [architecture](docs/architecture.md), [API](docs/api.md),
 [troubleshooting](docs/troubleshooting.md).

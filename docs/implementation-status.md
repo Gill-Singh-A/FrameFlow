@@ -98,6 +98,21 @@ Checked means implemented and covered by automated tests.
 - [ ] Hardware-accelerated encoding (CPU only)
 - [ ] Image-based subtitles (PGS, VobSub)
 
-## Later phases: not started
+## Phase 6: Hardening and release
 
-- [ ] Phase 6: hardening, backup UI, LAN authentication, release
+- [x] Provider lookups get past DNS-based blocking (DNS over HTTPS, proxy option, TMDB
+      host fallback); verified live on a Jio connection that blocks TMDB
+- [x] Cache limit with least-recently-played eviction that never touches what's playing
+- [x] Clear one title's media or all of it, distinct from removing sources or titles
+- [x] Backups with SQLite's online backup API, from the UI and the `lantern` command
+- [x] Restore with the server stopped, strict archive checks, old data moved aside
+- [x] LAN access opt-in, protected by device pairing; off by default
+- [x] Diagnostics: versions, build, schema, tools, engine, network path, providers,
+      cache, sessions, resources, recent problems; redacted export; connection check
+- [x] Threat-model tests and a [threat model](threat-model.md) mapping each to its test
+- [x] Restart cleanup, long-session soak, and cache-pressure tests
+- [x] Versioned image (1.0.0, OCI labels, build commit) and `scripts/release.sh`
+- [x] Changelog with migration notes; Docker verified: health, LAN pairing, restart,
+      backup, and restore inside the container
+- [ ] Tested beyond Raspberry Pi 5 / arm64 / Chromium
+- [ ] CI run on a hosted runner (the repository has no remote)

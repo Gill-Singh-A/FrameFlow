@@ -1,10 +1,21 @@
 # Troubleshooting
 
-**TMDB fails with a connection or TLS error.** Some ISPs block
-`api.themoviedb.org`. Lantern defaults to `api.tmdb.org`, which is the same service.
-If that is blocked too, set `TMDB_API_BASE_URL` to the host that works on your
-network. Test with `curl -I https://api.tmdb.org/3/configuration`; a 401 means the
-host is reachable.
+**TMDB fails with a connection or TLS error.** Usually your ISP blocks it. Many
+Indian ISPs (Jio among them) answer DNS queries for TMDB with their own address, so
+connections time out. Open Settings → Diagnostics → **Check connections**:
+
+- *"Your network's DNS blocks it; Lantern gets through with DNS over HTTPS"*: nothing
+  to do.
+- *"Unreachable … set METADATA_DNS=auto"*: you chose `METADATA_DNS=system`. Switch
+  back to `auto`.
+- *Unreachable* with DoH on: your network blocks the DoH resolvers too, or blocks
+  more than DNS. Point `METADATA_DOH_URLS` at a DoH resolver your network allows, or
+  set `METADATA_PROXY_URL` to an HTTP(S) proxy you can use.
+
+Lantern also falls back between `api.tmdb.org` and `api.themoviedb.org` on its own;
+Diagnostics shows which one it is using. To test a host by hand, compare
+`curl -I https://api.themoviedb.org/3/configuration` (system DNS) with the same
+command plus `--doh-url https://1.1.1.1/dns-query`; a 401 means the host answered.
 
 **Search says TMDB is not set up.** Add `TMDB_API_KEY` and restart. Series still work
 through TVmaze, but movies need TMDB.
@@ -13,11 +24,39 @@ through TVmaze, but movies need TMDB.
 pauses it for 30 seconds. The library keeps working, and saved search results are
 shown, labelled, when they exist.
 
-**Startup says `ENABLE_LAN_ACCESS=true is refused`.** This is intended. LAN access
-needs authentication, which arrives in Phase 6.
+**Startup says `needs LOCAL_AUTH_REQUIRED=true`.** This is intended. Lantern won't
+serve a network without device pairing, so `LOCAL_AUTH_REQUIRED=false` can't be
+combined with `ENABLE_LAN_ACCESS=true`.
 
-**Requests return `host_not_allowed`.** Use `localhost` or `127.0.0.1`. A browser
-opening any other hostname is rejected as protection against DNS rebinding.
+**Requests return `host_not_allowed`.** Use `localhost` or `127.0.0.1`, or with LAN
+access on, the server's IP address. Any other hostname must be listed in
+`ALLOWED_HOSTS`; unlisted names are rejected as protection against DNS rebinding.
+
+**Another device shows "Pair this device".** LAN access is on and that device isn't
+paired. Get a code from Settings → Devices on a paired device, or run `lantern pair`
+on the server (`docker compose exec lantern lantern pair`), and enter it within ten
+minutes. A code works once. "Too many requests" means five wrong codes in a minute:
+wait a minute.
+
+**The server's own browser asks to pair, in Docker.** Expected with LAN access on:
+requests reach the container through Docker's network, not loopback. Pair it like
+any other device.
+
+**Another device can't connect at all.** Check that `ENABLE_LAN_ACCESS=true`, that
+Docker publishes the port beyond loopback (README, "LAN access"), and that the host
+firewall allows TCP 8096.
+
+**Startup says "Another Lantern is using …".** Two servers can't share one data
+directory. Stop the other one, or give this one its own `APP_DATA_DIR`. The lock is
+released when the other process ends; there is no stale lock file to delete.
+
+**Restore says "Lantern is running".** Stop the server first (`docker compose stop
+lantern`), then restore, then start it. A restore also refuses archives from a newer
+Lantern, damaged databases, and archives with unexpected or unsafe contents.
+
+**Downloaded titles disappear from Storage.** Above `PLAYBACK_MAX_CACHE_GIB`, Lantern
+removes the media of the titles played longest ago. The titles, sources, and progress
+stay; playing again downloads again. Raise the limit to keep more.
 
 **Diagnostics show FFmpeg as degraded.** Install FFmpeg, or point `FFMPEG_PATH` and
 `FFPROBE_PATH` at it. Nothing needs it until later phases.
