@@ -1,7 +1,7 @@
 """Pairing LAN devices with one-time codes, and recognising them afterwards.
 
-A code is 8 characters from a 32-letter alphabet without look-alikes (40 bits), lives
-ten minutes, and works once. Every wrong guess counts against all live codes, and a
+A code is 8 characters from a 31-character alphabet without look-alikes (about 40
+bits), lives ten minutes, and works once. Every wrong guess counts against all live codes, and a
 code is void after MAX_FAILURES of them, on top of per-address rate limits at the
 route. A paired device gets a random 256-bit token in an HttpOnly cookie; only its
 SHA-256 is stored.
