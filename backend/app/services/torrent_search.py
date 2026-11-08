@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import re
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import selectinload
 
 from app.core.logging import get_logger
 from app.db.models import MediaItem
@@ -16,6 +18,9 @@ from app.services.jobs import JobRunner
 from app.services.sources import SourceService
 
 log = get_logger(__name__)
+
+_QUALITY_RE = re.compile(r"\b(2160|1080|720|480)p\b", re.IGNORECASE)
+_QUALITY_SCORE = {"2160": 3, "1080": 2, "720": 1, "480": 0}
 
 
 class TorrentSearchService:
@@ -57,32 +62,80 @@ class TorrentSearchService:
             await self.sources.start_inspection(source_id)
         return source_id, created
 
+    @staticmethod
+    def _pick_best(results: list[TorrentSearchResult]) -> TorrentSearchResult:
+        """Pick the best result, preferring 1080p over raw seed count."""
+
+        def score(r: TorrentSearchResult) -> tuple[int, int]:
+            m = _QUALITY_RE.search(r.name)
+            q = _QUALITY_SCORE.get(m.group(1), 1) if m else 1
+            return (q, r.seeders)
+
+        return max(results, key=score)
+
     async def auto_add_for_media(
         self, media_id: str, *, quality: str | None = None
     ) -> tuple[str | None, str | None]:
-        """Searches for a title and adds the best-seeded result. Returns (source_id, error)."""
+        """Searches for a title and adds the best result. Returns (source_id, error)."""
         async with self.sessions() as session:
-            item = await session.scalar(select(MediaItem).where(MediaItem.id == media_id))
+            item = await session.scalar(
+                select(MediaItem)
+                .where(MediaItem.id == media_id)
+                .options(selectinload(MediaItem.seasons))
+            )
             if item is None:
                 return None, "Title not found."
-            query = item.title
-            if item.year:
-                query = f"{item.title} {item.year}"
-            category = "series" if item.media_type == "series" else "movie"
+            title = item.title
+            year = item.year
+            is_series = item.media_type == "series"
+            season_numbers = sorted(s.season_number for s in item.seasons) if is_series else []
 
+        category = "series" if is_series else "movie"
+
+        if is_series and season_numbers:
+            return await self._auto_add_series(
+                media_id, title, season_numbers, category, quality
+            )
+
+        query = f"{title} {year}" if year else title
         results, _ = await self.search(query, category=category)
         if not results:
             return None, "No torrents found."
 
         if quality:
-            quality_lower = quality.lower()
-            filtered = [r for r in results if quality_lower in r.name.lower()]
+            filtered = [r for r in results if quality.lower() in r.name.lower()]
             if filtered:
                 results = filtered
 
-        best = results[0]
+        best = self._pick_best(results)
         source_id, _ = await self.add_magnet(best.magnet_uri, media_id=media_id)
         return source_id, None
+
+    async def _auto_add_series(
+        self,
+        media_id: str,
+        title: str,
+        season_numbers: list[int],
+        category: str,
+        quality: str | None,
+    ) -> tuple[str | None, str | None]:
+        """Search and add one torrent per season."""
+        added: list[str] = []
+        for num in season_numbers:
+            query = f"{title} S{num:02d}"
+            results, _ = await self.search(query, category=category)
+            if not results:
+                continue
+            if quality:
+                filtered = [r for r in results if quality.lower() in r.name.lower()]
+                if filtered:
+                    results = filtered
+            best = self._pick_best(results)
+            source_id, _ = await self.add_magnet(best.magnet_uri, media_id=media_id)
+            added.append(source_id)
+        if not added:
+            return None, "No torrents found for any season."
+        return added[0], None
 
 
 async def schedule_auto_source(
