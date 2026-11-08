@@ -4,14 +4,18 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Annotated
 
+import httpx
 from fastapi import Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
 from app.core.ratelimit import SlidingWindowLimiter
+from app.core.resolver import DohResolver
 from app.providers.catalog.registry import CatalogRegistry
 from app.providers.metadata.registry import MetadataRegistry
 from app.services.artwork import ArtworkService
+from app.services.cache import CacheManager
+from app.services.devices import DeviceRegistry
 from app.services.jobs import JobRunner
 from app.services.metadata import MetadataService
 from app.services.playback import PlaybackManager
@@ -32,6 +36,10 @@ class Container:
     catalog: CatalogRegistry
     sources: SourceService
     playback: PlaybackManager
+    cache: CacheManager
+    devices: DeviceRegistry
+    http: httpx.AsyncClient
+    resolver: DohResolver | None
     search_limiter: SlidingWindowLimiter
     import_limiter: SlidingWindowLimiter
 

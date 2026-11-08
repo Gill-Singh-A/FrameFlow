@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import re
 import sys
+from collections import deque
 from collections.abc import MutableMapping
 from typing import Any
 
@@ -17,6 +18,10 @@ _SENSITIVE_VALUES = (
     re.compile(r"(magnet:\?)\S+", re.I),
 )
 REDACTED = "[redacted]"
+# Recent warnings and errors for Settings -> Diagnostics, kept after redaction.
+RECENT_PROBLEMS: deque[dict[str, Any]] = deque(maxlen=100)
+_PROBLEM_LEVELS = frozenset({"warning", "error", "critical"})
+_PROBLEM_FIELDS = ("kind", "code", "reason", "provider", "status", "session_id", "source_id")
 
 
 def redact_text(value: str) -> str:
@@ -34,6 +39,26 @@ def _redact(_: Any, __: str, event: MutableMapping[str, Any]) -> MutableMapping[
     return event
 
 
+def _remember(_: Any, __: str, event: MutableMapping[str, Any]) -> MutableMapping[str, Any]:
+    level = event.get("level")
+    if level in _PROBLEM_LEVELS:
+        entry: dict[str, Any] = {
+            "time": event.get("timestamp"),
+            "level": level,
+            "event": str(event.get("event", ""))[:120],
+        }
+        for name in _PROBLEM_FIELDS:
+            value = event.get(name)
+            if isinstance(value, (str, int, float)) and not isinstance(value, bool):
+                entry[name] = value if not isinstance(value, str) else value[:120]
+        if "exception" in event:
+            # The last line of a traceback names the error without the stack.
+            lines = str(event["exception"]).strip().splitlines()
+            entry["error"] = redact_text(lines[-1])[:200] if lines else None
+        RECENT_PROBLEMS.append(entry)
+    return event
+
+
 def configure_logging(level: str = "INFO", *, json_output: bool = True) -> None:
     renderer: Any = (
         structlog.processors.JSONRenderer() if json_output else structlog.dev.ConsoleRenderer()
@@ -44,6 +69,7 @@ def configure_logging(level: str = "INFO", *, json_output: bool = True) -> None:
         structlog.processors.TimeStamper(fmt="iso", utc=True),
         structlog.processors.format_exc_info,
         _redact,
+        _remember,
         renderer,
     ]
     structlog.configure(

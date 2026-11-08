@@ -8,6 +8,7 @@ from statistics import median
 from typing import Any
 
 from app.core.config import Settings
+from app.core.logging import get_logger
 from app.domain.enums import MediaType
 from app.providers.metadata.base import (
     Candidate,
@@ -43,6 +44,21 @@ def _image(path: Any, size: str) -> str | None:
     return f"{size}{path}" if isinstance(path, str) and _IMAGE_PATH.match(path) else None
 
 
+log = get_logger(__name__)
+_TMDB_API_HOSTS = ("api.tmdb.org", "api.themoviedb.org")
+
+
+def api_bases(configured: str) -> list[str]:
+    """The configured API base first, then TMDB's other official API hostname. A custom
+    base (a mirror or a test stub) gets no alternate."""
+    base = configured.rstrip("/")
+    parts = base.split("/")
+    if len(parts) < 3 or parts[0] != "https:" or parts[2] not in _TMDB_API_HOSTS:
+        return [base]
+    other = next(h for h in _TMDB_API_HOSTS if h != parts[2])
+    return [base, "/".join([*parts[:2], other, *parts[3:]])]
+
+
 class TmdbProvider:
     provider_id = "tmdb"
     display_name = "TMDB"
@@ -50,7 +66,8 @@ class TmdbProvider:
 
     def __init__(self, settings: Settings, http: ResilientClient) -> None:
         self._key = settings.tmdb_api_key.get_secret_value() if settings.tmdb_api_key else ""
-        self._base = settings.tmdb_api_base_url.rstrip("/")
+        self._bases = api_bases(settings.tmdb_api_base_url)
+        self._base = self._bases[0]
         self._image_base = settings.tmdb_image_base_url.rstrip("/")
         self._http = http
         self._genres: dict[str, dict[int, str]] = {}
@@ -77,7 +94,23 @@ class TmdbProvider:
             headers["Authorization"] = f"Bearer {self._key}"
         else:
             params["api_key"] = self._key
-        return await self._http.get_json(f"{self._base}{path}", params=params, headers=headers)
+        try:
+            return await self._http.get_json(f"{self._base}{path}", params=params, headers=headers)
+        except ProviderError as exc:
+            # TMDB answers on two API hostnames, and some networks block only one.
+            alternates = [b for b in self._bases if b != self._base]
+            if exc.kind not in {"unavailable", "timeout"} or not alternates:
+                raise
+            payload = await self._http.get_json(
+                f"{alternates[0]}{path}", params=params, headers=headers
+            )
+            log.info("tmdb_host_switched", host=alternates[0].split("/")[2])
+            self._base = alternates[0]
+            return payload
+
+    @property
+    def api_host(self) -> str:
+        return self._base.split("/")[2]
 
     async def _genre_map(self, kind: str) -> dict[int, str]:
         if kind not in self._genres:

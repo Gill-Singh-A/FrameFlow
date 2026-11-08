@@ -300,3 +300,31 @@ class Job(Timestamped, Base):
     progress: Mapped[float] = mapped_column(Float, default=0.0)
     subject_id: Mapped[str | None] = mapped_column(String(36))
     error_summary: Mapped[str | None] = mapped_column(String(500))
+
+
+class PairedDevice(Base):
+    """A browser on the LAN that proved it saw a pairing code. Only a SHA-256 of its
+    token is stored, so a copy of the database cannot be used to sign in."""
+
+    __tablename__ = "paired_devices"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(80))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_address: Mapped[str | None] = mapped_column(String(64))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PairingCode(Base):
+    """A short-lived, single-use code. Stored hashed, like device tokens."""
+
+    __tablename__ = "pairing_codes"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    code_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    failed_attempts: Mapped[int] = mapped_column(Integer, default=0)

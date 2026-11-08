@@ -17,12 +17,16 @@ from app.api.v1.router import api_router
 from app.core.config import Settings, get_settings
 from app.core.errors import install_error_handlers
 from app.core.logging import configure_logging, get_logger
-from app.core.middleware import HostOriginGuard, RequestContext
+from app.core.middleware import DeviceGuard, HostOriginGuard, RequestContext
 from app.core.ratelimit import SlidingWindowLimiter
+from app.core.resolver import DohResolver, build_transport
 from app.db.session import create_engine, create_session_factory, run_migrations
 from app.providers.catalog.registry import build_catalog_registry
 from app.providers.metadata.registry import build_registry
 from app.services.artwork import ArtworkService
+from app.services.backup import DataLock
+from app.services.cache import CacheManager
+from app.services.devices import DeviceRegistry
 from app.services.jobs import JobRunner
 from app.services.metadata import MetadataService
 from app.services.playback import PlaybackManager
@@ -79,11 +83,25 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         prepare_data_dir(settings)
+        data_lock = DataLock(settings.data_dir)
+        if not data_lock.acquire():
+            raise RuntimeError(
+                f"Another Lantern is using {settings.data_dir}. Stop it, or set APP_DATA_DIR."
+            )
         await asyncio.to_thread(run_migrations, settings.resolved_database_url)
         engine = create_engine(settings.resolved_database_url)
         sessions = create_session_factory(engine)
+        resolver = (
+            DohResolver(settings.metadata_doh_urls)
+            if transport is None and settings.metadata_dns != "system"
+            else None
+        )
+        proxy = settings.metadata_proxy_url
+        outbound = transport or build_transport(
+            settings.metadata_dns, proxy.get_secret_value() if proxy else None, resolver
+        )
         async with httpx.AsyncClient(
-            transport=transport,
+            transport=outbound,
             follow_redirects=False,
             headers={"User-Agent": USER_AGENT},
         ) as client:
@@ -107,7 +125,8 @@ def create_app(
                 settings, sessions, torrent_engine, jobs, metadata, catalog, artwork
             )
             await sources.recover()
-            playback = PlaybackManager(settings, sessions, torrent_engine, sources)
+            cache = CacheManager(settings, sessions, torrent_engine)
+            playback = PlaybackManager(settings, sessions, torrent_engine, sources, cache)
             await playback.start()
             app.state.container = Container(
                 settings=settings,
@@ -121,6 +140,10 @@ def create_app(
                 catalog=catalog,
                 sources=sources,
                 playback=playback,
+                cache=cache,
+                devices=DeviceRegistry(sessions),
+                http=client,
+                resolver=resolver,
                 search_limiter=SlidingWindowLimiter(180, 60),
                 import_limiter=SlidingWindowLimiter(30, 60),
             )
@@ -132,6 +155,9 @@ def create_app(
                 await jobs.shutdown()
                 await torrent_engine.close()
                 await engine.dispose()
+                if resolver is not None:
+                    await resolver.close()
+                data_lock.release()
 
     app = FastAPI(
         title="Lantern",
@@ -142,8 +168,17 @@ def create_app(
         openapi_url="/api/openapi.json",
     )
     install_error_handlers(app)
+
+    async def authenticate(token: str | None, address: str | None) -> object | None:
+        container: Container | None = getattr(app.state, "container", None)
+        return await container.devices.authenticate(token, address) if container else None
+
+    # Outermost last: Host and Origin checks run first, then device pairing.
+    app.add_middleware(DeviceGuard, authenticate=authenticate, enabled=settings.enable_lan_access)
     app.add_middleware(RequestContext)
-    app.add_middleware(HostOriginGuard, trusted_hosts=settings.trusted_hosts)
+    app.add_middleware(
+        HostOriginGuard, trusted_hosts=settings.trusted_hosts, lan=settings.enable_lan_access
+    )
     app.include_router(api_router)
     if settings.frontend_dist:
         _mount_frontend(app, settings.frontend_dist.resolve())

@@ -55,6 +55,7 @@ from app.media.subtitles import (
 from app.media.transcoder import TranscodeError, Transcoder
 from app.services import library, series
 from app.services import progress as progress_service
+from app.services.cache import CacheManager
 from app.services.sources import SourceService, _write_private
 from app.torrent.engine import (
     SeekableTorrentReader,
@@ -81,6 +82,7 @@ TAIL_PIN_BYTES = 4 * 1024 * 1024  # an MP4 index or WebM cues often sit at the e
 MIN_TAIL_PIN_BYTES = 256 * 1024
 PLAUSIBLE_BYTE_RATE = (200_000 / 8, 150_000_000 / 8)  # 200 kbit/s to 150 Mbit/s
 ACTIVITY_PERSIST_SECONDS = 30.0
+CACHE_CHECK_SWEEPS = 10  # every five minutes
 
 
 @dataclass(frozen=True, slots=True)
@@ -178,8 +180,11 @@ class PlaybackManager:
         sessions: async_sessionmaker[AsyncSession],
         engine: TorrentEngine,
         sources: SourceService,
+        cache: CacheManager | None = None,
     ) -> None:
         self.settings = settings
+        self.cache = cache
+        self._sweeps = 0
         self.sessions = sessions
         self.engine = engine
         self.sources = sources
@@ -974,12 +979,28 @@ class PlaybackManager:
         live.status = SessionStatus.CLOSED
         self.live.pop(live.id, None)
         await self._persist(live, ended=True)
+        if self.cache and not delete_data:
+            # The finished session's data now counts against the limit like any other.
+            manager = self.cache
+
+            async def enforce() -> None:
+                await manager.enforce()
+
+            task = asyncio.create_task(enforce())
+            self._probes.add(task)
+            task.add_done_callback(self._probes.discard)
         log.info("playback_stopped", session_id=live.id, deleted_data=delete_data)
 
     async def _sweep_loop(self) -> None:
         while True:
             await asyncio.sleep(SWEEP_SECONDS)
-            await self.sweep()
+            try:
+                await self.sweep()
+                self._sweeps += 1
+                if self.cache and self._sweeps % CACHE_CHECK_SWEEPS == 0:
+                    await self.cache.enforce()
+            except Exception:
+                log.exception("playback_sweep_failed")
 
     async def sweep(self) -> None:
         idle = self.settings.playback_session_idle_seconds

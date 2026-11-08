@@ -49,6 +49,15 @@ class Settings(BaseSettings):
     tvmaze_api_base_url: str = "https://api.tvmaze.com"
     tvmaze_image_base_url: str = "https://static.tvmaze.com"
     metadata_timeout_seconds: float = Field(default=6.0, gt=0, le=30)
+    # How provider, artwork, catalog, and web-seed hostnames are resolved. "auto" uses
+    # DNS over HTTPS and falls back to the system resolver if DoH is unreachable;
+    # "doh" never falls back; "system" never uses DoH. See docs/troubleshooting.md.
+    metadata_dns: Literal["auto", "doh", "system"] = "auto"
+    metadata_doh_urls: list[str] = Field(
+        default_factory=lambda: ["https://1.1.1.1/dns-query", "https://8.8.8.8/resolve"]
+    )
+    # Optional HTTP(S) proxy for the same traffic, for networks that block more than DNS.
+    metadata_proxy_url: SecretStr | None = None
     metadata_search_cache_hours: int = Field(default=24, ge=0, le=720)
 
     # Torrent engine
@@ -74,7 +83,8 @@ class Settings(BaseSettings):
     playback_startup_buffer_seconds: int = Field(default=20, ge=1, le=300)
     playback_forward_buffer_seconds: int = Field(default=90, ge=5, le=1800)
     playback_backward_buffer_seconds: int = Field(default=15, ge=0, le=600)
-    playback_max_cache_gib: int = Field(default=30, ge=1)
+    # Downloaded media kept for titles not playing right now; the oldest go first.
+    playback_max_cache_gib: float = Field(default=30, gt=0)
     playback_startup_timeout_seconds: float = Field(default=120.0, gt=0, le=1800)
     playback_read_timeout_seconds: float = Field(default=45.0, gt=0, le=300)
     playback_session_idle_seconds: int = Field(default=600, ge=30, le=86_400)
@@ -101,21 +111,25 @@ class Settings(BaseSettings):
     enable_lan_access: bool = False
     local_auth_required: bool = True
     # Set by the Docker image only. Binding 0.0.0.0 is then confined by the
-    # compose port mapping, which publishes to the host's loopback.
+    # compose port mapping, which publishes to the host's loopback unless changed.
     app_in_container: bool = False
     allowed_hosts: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _validate_exposure(self) -> Self:
-        if self.enable_lan_access:
+        if self.enable_lan_access and not self.local_auth_required:
             raise ValueError(
-                "ENABLE_LAN_ACCESS=true is refused: LAN authentication is not implemented "
-                "yet (roadmap Phase 6), and Lantern will not serve a LAN without it."
+                "ENABLE_LAN_ACCESS=true needs LOCAL_AUTH_REQUIRED=true. Lantern will not "
+                "serve a network without device pairing."
             )
-        if not _is_loopback(self.app_host) and not self.app_in_container:
+        if (
+            not _is_loopback(self.app_host)
+            and not self.app_in_container
+            and not self.enable_lan_access
+        ):
             raise ValueError(
                 f"APP_HOST={self.app_host!r} is not a loopback address. Lantern binds to "
-                "127.0.0.1 unless LAN access is explicitly enabled."
+                "127.0.0.1 unless ENABLE_LAN_ACCESS=true."
             )
         return self
 
@@ -133,6 +147,20 @@ class Settings(BaseSettings):
                 raise ValueError(f"{name.upper()} must be an absolute http(s) URL")
             if self.app_env == "production" and parts.scheme != "https":
                 raise ValueError(f"{name.upper()} must use https in production")
+        return self
+
+    @model_validator(mode="after")
+    def _validate_network(self) -> Self:
+        for url in self.metadata_doh_urls:
+            parts = urlsplit(url)
+            if parts.scheme != "https" or not parts.netloc:
+                raise ValueError("METADATA_DOH_URLS must be https URLs")
+        if not self.metadata_doh_urls and self.metadata_dns != "system":
+            raise ValueError("METADATA_DOH_URLS is empty; set METADATA_DNS=system instead")
+        if self.metadata_proxy_url is not None:
+            proxy = urlsplit(self.metadata_proxy_url.get_secret_value())
+            if proxy.scheme not in {"http", "https"} or not proxy.hostname:
+                raise ValueError("METADATA_PROXY_URL must be an http:// or https:// proxy URL")
         return self
 
     @model_validator(mode="after")
@@ -154,6 +182,10 @@ class Settings(BaseSettings):
     @property
     def media_cache_dir(self) -> Path:
         return self.data_dir / "media-cache"
+
+    @property
+    def backups_dir(self) -> Path:
+        return self.data_dir / "backups"
 
     @property
     def hls_dir(self) -> Path:

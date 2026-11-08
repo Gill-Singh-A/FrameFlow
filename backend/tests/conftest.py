@@ -18,9 +18,19 @@ Harness = Callable[..., AbstractAsyncContextManager["Running"]]
 
 
 class Running:
-    def __init__(self, client: httpx.AsyncClient, container: Container) -> None:
+    def __init__(self, client: httpx.AsyncClient, container: Container, app: Any = None) -> None:
         self.client = client
         self.container = container
+        self.app = app
+
+    def remote(
+        self, address: str = "192.168.1.20", host: str = "192.168.1.10:8096"
+    ) -> httpx.AsyncClient:
+        """A client that reaches the server from another machine on the LAN."""
+        transport = httpx.ASGITransport(
+            app=self.app, raise_app_exceptions=False, client=(address, 50123)
+        )
+        return httpx.AsyncClient(transport=transport, base_url=f"http://{host}")
 
 
 @pytest.fixture
@@ -55,7 +65,7 @@ def harness(upstream: FakeUpstream, make_settings: Callable[..., Settings]) -> H
             async with httpx.AsyncClient(
                 transport=transport, base_url="http://localhost"
             ) as client:
-                yield Running(client, app.state.container)
+                yield Running(client, app.state.container, app)
 
     return start
 

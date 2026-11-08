@@ -7,6 +7,8 @@ ranges are served correctly, seeks move piece priorities, and stalls recover.
 from __future__ import annotations
 
 import asyncio
+import os
+import random
 import time
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
@@ -597,3 +599,52 @@ async def test_mp4_with_index_at_the_end_starts_only_once_the_index_arrives(
             assert index.content == data[live.index.start :]
     finally:
         seeder.close()
+
+
+def open_files() -> int:
+    return len(os.listdir("/proc/self/fd"))
+
+
+@pytest.mark.skipif(not os.path.isdir("/proc/self/fd"), reason="needs /proc")
+async def test_long_session_with_many_seeks_leaks_nothing(start_player: Any, clip: Path) -> None:
+    """A soak: hundreds of range reads and seeks, then repeated stop and start. Open
+    files and pending tasks must come back to where they were."""
+    rng = random.Random(7)  # noqa: S311  (a reproducible test sequence)
+    size = clip.stat().st_size
+    async with start_player() as player:
+        await player.wait_for("ready")
+        await player.get({"Range": "bytes=0-1023"})
+        baseline_files = open_files()
+        baseline_tasks = len(asyncio.all_tasks())
+        for _ in range(300):
+            start = rng.randrange(0, size - 1)
+            response = await player.get({"Range": f"bytes={start}-{start + 64 * 1024}"})
+            assert response.status_code == 206
+            assert response.content == clip.read_bytes()[start : start + 64 * 1024 + 1]
+            if rng.random() < 0.1:
+                await player.client.post(
+                    f"/api/v1/playback/sessions/{player.id}/seek",
+                    headers={"X-Playback-Token": player.token},
+                    json={"position_seconds": rng.uniform(0, 55)},
+                )
+        await asyncio.sleep(0.5)
+        assert open_files() <= baseline_files + 4
+        assert len(asyncio.all_tasks()) <= baseline_tasks + 2
+
+        # Stop and start the same source again and again.
+        source_id, file_index = player.body["source_id"], 0
+        for _ in range(5):
+            await player.client.delete(
+                f"/api/v1/playback/sessions/{player.id}", headers={"X-Playback-Token": player.token}
+            )
+            response = await player.client.post(
+                "/api/v1/playback/sessions",
+                json={"source_id": source_id, "file_index": file_index},
+            )
+            assert response.status_code == 201
+            player.id, player.token = response.json()["id"], response.json()["token"]
+            player.body = response.json()
+            await player.wait_for("ready")
+        await asyncio.sleep(0.5)
+        assert open_files() <= baseline_files + 4
+        assert len(player.app.container.playback.live) == 1

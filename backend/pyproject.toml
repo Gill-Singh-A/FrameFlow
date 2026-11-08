@@ -46,6 +46,7 @@ ignore = ["S101"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S105", "S106", "ASYNC109", "ASYNC240"]
+"app/cli.py" = ["T201"]  # a command-line tool prints
 
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Path"]

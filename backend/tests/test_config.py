@@ -17,9 +17,11 @@ def test_defaults_bind_to_loopback(make_settings: Make) -> None:
     assert settings.enable_lan_access is False
 
 
-def test_lan_access_is_refused_until_auth_exists(make_settings: Make) -> None:
-    with pytest.raises(ValidationError, match="ENABLE_LAN_ACCESS"):
-        make_settings(enable_lan_access=True)
+def test_lan_access_needs_authentication(make_settings: Make) -> None:
+    with pytest.raises(ValidationError, match="LOCAL_AUTH_REQUIRED=true"):
+        make_settings(enable_lan_access=True, local_auth_required=False)
+    lan = make_settings(enable_lan_access=True, app_host="0.0.0.0")  # noqa: S104
+    assert lan.enable_lan_access and lan.local_auth_required
 
 
 def test_non_loopback_bind_is_refused(make_settings: Make) -> None:

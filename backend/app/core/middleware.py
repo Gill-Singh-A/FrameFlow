@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import time
 import uuid
+from collections.abc import Awaitable, Callable
+from ipaddress import ip_address
 from urllib.parse import urlsplit
 
 import structlog
 from starlette.datastructures import Headers, MutableHeaders
+from starlette.requests import cookie_parser as parse_cookie
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -32,7 +35,89 @@ CSP = "; ".join(
 
 
 def _hostname(netloc: str) -> str:
-    return (urlsplit(f"//{netloc}").hostname or "").lower()
+    try:
+        return (urlsplit(f"//{netloc}").hostname or "").lower()
+    except ValueError:
+        return ""
+
+
+def is_ip_literal(host: str) -> bool:
+    try:
+        ip_address(host)
+    except ValueError:
+        return False
+    return True
+
+
+def is_loopback_client(scope: Scope) -> bool:
+    client = scope.get("client")
+    if not client:
+        return False
+    try:
+        return ip_address(client[0]).is_loopback
+    except ValueError:
+        return False
+
+
+DEVICE_COOKIE = "lantern_device"
+# Reachable without pairing: liveness, pairing itself, and the web app's own files
+# (which hold no data; the app asks to pair before showing anything).
+_OPEN_API = frozenset({"/api/v1/health/live", "/api/v1/auth/status", "/api/v1/auth/pair"})
+
+
+class DeviceGuard:
+    """With LAN access on, every API request from another machine needs a paired
+    device cookie. Requests from this machine (loopback) are trusted, as before.
+
+    Authenticate is any callable that maps (token, address) to a device or None.
+    """
+
+    def __init__(
+        self,
+        app: ASGIApp,
+        authenticate: Callable[[str | None, str | None], Awaitable[object | None]],
+        *,
+        enabled: bool,
+    ) -> None:
+        self.app = app
+        self.authenticate = authenticate
+        self.enabled = enabled
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if not self.enabled or scope["type"] not in {"http", "websocket"}:
+            await self.app(scope, receive, send)
+            return
+        state = scope.setdefault("state", {})
+        state["local"] = is_loopback_client(scope)
+        path: str = scope.get("path", "")
+        if state["local"] or not path.startswith("/api/") or path in _OPEN_API:
+            if not state["local"]:
+                state["device"] = await self._device(scope)
+            await self.app(scope, receive, send)
+            return
+        device = await self._device(scope)
+        if device is not None:
+            state["device"] = device
+            await self.app(scope, receive, send)
+            return
+        if scope["type"] == "websocket":
+            await send({"type": "websocket.close", "code": 4401})
+            return
+        response = JSONResponse(
+            {
+                "error": {
+                    "code": "pairing_required",
+                    "message": "Pair this device with Lantern to continue.",
+                }
+            },
+            status_code=401,
+        )
+        await response(scope, receive, send)
+
+    async def _device(self, scope: Scope) -> object | None:
+        cookies = parse_cookie(Headers(scope=scope).get("cookie", ""))
+        client = scope.get("client")
+        return await self.authenticate(cookies.get(DEVICE_COOKIE), client[0] if client else None)
 
 
 class HostOriginGuard:
@@ -43,9 +128,12 @@ class HostOriginGuard:
     Origin on any state-changing or WebSocket request must be same-host as well.
     """
 
-    def __init__(self, app: ASGIApp, trusted_hosts: frozenset[str]) -> None:
+    def __init__(self, app: ASGIApp, trusted_hosts: frozenset[str], *, lan: bool = False) -> None:
         self.app = app
         self.trusted_hosts = trusted_hosts
+        # On a LAN, browsers reach the server by IP address. DNS rebinding needs a
+        # hostname, so IP-literal Hosts are safe to accept; names must still be listed.
+        self.lan = lan
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] not in {"http", "websocket"}:
@@ -70,7 +158,7 @@ class HostOriginGuard:
 
     def _check(self, scope: Scope, headers: Headers) -> str | None:
         host = _hostname(headers.get("host", ""))
-        if host not in self.trusted_hosts:
+        if host not in self.trusted_hosts and not (self.lan and is_ip_literal(host)):
             return "host_not_allowed"
         origin = headers.get("origin")
         mutating = scope["type"] == "websocket" or scope.get("method") not in {
@@ -79,8 +167,9 @@ class HostOriginGuard:
             "OPTIONS",
         }
         if origin is not None and mutating:
-            origin_host = urlsplit(origin).hostname
-            if origin_host is None or origin_host.lower() not in self.trusted_hosts:
+            origin_host = (urlsplit(origin).hostname or "").lower()
+            # A listed name, or exactly the host this request was sent to.
+            if origin_host not in self.trusted_hosts and origin_host != host:
                 return "origin_not_allowed"
         return None
 
