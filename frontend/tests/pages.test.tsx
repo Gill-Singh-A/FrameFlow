@@ -244,9 +244,63 @@ describe("Detail", () => {
     expect(screen.getByText("Buster Keaton")).toBeVisible();
     expect(screen.getByText(/not endorsed or certified/)).toBeVisible();
     const sources = screen.getByRole("region", { name: "Sources" });
-    expect(await within(sources).findByText(/No source is attached/)).toBeVisible();
+    expect(await within(sources).findByText("Nothing to play yet.")).toBeVisible();
+    expect(within(sources).getByText(/saves its description, not the video/)).toBeVisible();
     expect(screen.queryByRole("button", { name: /^play/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /play/i })).not.toBeInTheDocument();
+  });
+
+  it("finds the title in an open catalog and attaches what is added to it", async () => {
+    const calls = stubApi({
+      [`GET /media/${id}`]: { body: detail() },
+      ...noSources,
+      "GET /sources/providers": {
+        body: [
+          {
+            id: "internet_archive",
+            display_name: "Internet Archive",
+            enabled: true,
+            source_policy:
+              "Only items that declare a Creative Commons license or public-domain mark.",
+          },
+        ],
+      },
+      "GET /sources/search": {
+        body: {
+          results: [
+            {
+              provider_id: "internet_archive",
+              provider_name: "Internet Archive",
+              source_id: "SherlockJr1924",
+              title: "Sherlock Jr.",
+              year: 1924,
+              rights_statement: "Public Domain Mark",
+              rights_url: null,
+              size_bytes: null,
+            },
+          ],
+          unavailable: [],
+        },
+      },
+      "POST /sources/import/catalog": { status: 201, body: { id: "s1", created: true } },
+    });
+    renderAt(`/title/${id}`);
+    const sources = await screen.findByRole("region", { name: "Sources" });
+    // The search starts with the title, so the right film is one click away.
+    expect(await within(sources).findByLabelText("Search open catalogs")).toHaveValue(
+      "Sherlock Jr.",
+    );
+    await userEvent.click(
+      await within(sources).findByRole("button", { name: "Add source: Sherlock Jr." }),
+    );
+    await waitFor(() =>
+      expect(calls.find((c) => c.key === "POST /sources/import/catalog")?.body).toEqual({
+        provider_id: "internet_archive",
+        source_id: "SherlockJr1924",
+        media_id: id,
+      }),
+    );
+    expect(calls.find((c) => c.key === "GET /sources/search")?.url).toContain("q=Sherlock+Jr.");
   });
 
   it("navigates seasons", async () => {
@@ -502,6 +556,30 @@ describe("Browse, My List, Settings", () => {
         next_episode_countdown_seconds: 0,
       }),
     );
+  });
+
+  it("removes a title from a library card after confirming", async () => {
+    const calls = stubApi({
+      "GET /media": { body: { items: [card()], total: 1, page: 1, page_size: 60 } },
+      [`DELETE /media/${card().id}`]: { status: 204 },
+    });
+    renderAt("/movies");
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Remove Sherlock Jr. from library" }),
+    );
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("Its sources and any downloaded media stay");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Keep" }));
+    expect(calls.some((c) => c.key.startsWith("DELETE"))).toBe(false);
+
+    await userEvent.click(screen.getByRole("button", { name: "Remove Sherlock Jr. from library" }));
+    await userEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Remove from library" }),
+    );
+    await waitFor(() =>
+      expect(calls.some((c) => c.key === `DELETE /media/${card().id}`)).toBe(true),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
   it("shows a not-found page", () => {

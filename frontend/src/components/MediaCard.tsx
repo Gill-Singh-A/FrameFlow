@@ -1,8 +1,10 @@
-import { Check, Info, Plus } from "lucide-react";
+import { Check, Info, Plus, Trash2 } from "lucide-react";
+import { useState } from "react";
 import { Link } from "react-router";
 import { useToggleMyList } from "../api/hooks";
 import type { Card } from "../api/types";
 import { Artwork } from "./Artwork";
+import { RemoveTitleDialog } from "./RemoveTitleDialog";
 import { typeLabel } from "./format";
 
 export function ProgressBar({ fraction }: { fraction: number }) {
@@ -22,6 +24,7 @@ export function ProgressBar({ fraction }: { fraction: number }) {
 
 export function MediaCard({ item, className = "" }: { item: Card; className?: string }) {
   const toggle = useToggleMyList();
+  const [removing, setRemoving] = useState(false);
   const to = `/title/${item.id}`;
   // Continue Watching names the episode: the one to resume, or the next one.
   const episode = item.episode_label
@@ -70,6 +73,14 @@ export function MediaCard({ item, className = "" }: { item: Card; className?: st
             >
               <Info aria-hidden className="size-4" />
             </Link>
+            <button
+              type="button"
+              aria-label={`Remove ${item.title} from library`}
+              onClick={() => setRemoving(true)}
+              className="ml-auto grid size-8 place-items-center rounded-full bg-paper/15 backdrop-blur transition hover:bg-danger hover:text-paper"
+            >
+              <Trash2 aria-hidden className="size-4" />
+            </button>
           </div>
         </div>
 
@@ -83,6 +94,12 @@ export function MediaCard({ item, className = "" }: { item: Card; className?: st
         <h3 className="truncate font-sans text-sm font-medium">{item.title}</h3>
         <p className="truncate text-xs text-faint">{subtitle}</p>
       </div>
+      <RemoveTitleDialog
+        id={item.id}
+        title={item.title}
+        open={removing}
+        onOpenChange={setRemoving}
+      />
     </article>
   );
 }

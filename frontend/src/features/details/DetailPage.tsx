@@ -2,12 +2,12 @@ import { Clapperboard, PencilLine, Star, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { ApiError } from "../../api/client";
-import { useMedia, useRemoveMedia, useSources } from "../../api/hooks";
+import { useMedia, useSources } from "../../api/hooks";
 import type { Credit, MediaDetail } from "../../api/types";
 import { Artwork } from "../../components/Artwork";
 import { Button, LinkButton } from "../../components/Button";
 import { ProgressBar } from "../../components/MediaCard";
-import { Modal } from "../../components/Modal";
+import { RemoveTitleDialog } from "../../components/RemoveTitleDialog";
 import { MyListButton } from "../../components/MyListButton";
 import { ErrorState, EmptyState } from "../../components/States";
 import { languageName, longDate, runtime, typeLabel } from "../../components/format";
@@ -74,35 +74,15 @@ function RemoveDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const remove = useRemoveMedia();
   const navigate = useNavigate();
   return (
-    <Modal
+    <RemoveTitleDialog
+      id={item.id}
+      title={item.title}
       open={open}
       onOpenChange={onOpenChange}
-      title={`Remove ${item.title}?`}
-      description="This deletes its details, My List entry, and watch progress from Lantern. It can't be undone."
-    >
-      {remove.isError && (
-        <p role="alert" className="text-sm text-danger">
-          {remove.error.message}
-        </p>
-      )}
-      <div className="flex justify-end gap-2">
-        <Button variant="ghost" onClick={() => onOpenChange(false)}>
-          Keep
-        </Button>
-        <Button
-          variant="danger"
-          disabled={remove.isPending}
-          onClick={() =>
-            remove.mutate(item.id, { onSuccess: () => void navigate("/", { replace: true }) })
-          }
-        >
-          Remove from library
-        </Button>
-      </div>
-    </Modal>
+      onRemoved={() => void navigate("/", { replace: true })}
+    />
   );
 }
 
@@ -228,7 +208,7 @@ function Detail({ item }: { item: MediaDetail }) {
           <p className="max-w-3xl text-lg leading-relaxed text-paper/90">{item.overview}</p>
         )}
 
-        <SourcesPanel mediaId={item.id} />
+        <SourcesPanel mediaId={item.id} title={item.title} />
 
         {item.media_type === "series" && <SeasonPanel seasons={item.seasons} sources={sources} />}
 

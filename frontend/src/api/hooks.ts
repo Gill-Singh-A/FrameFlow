@@ -227,7 +227,7 @@ export function useImportMagnet() {
 export function useImportCatalog() {
   const invalidate = useSourceInvalidation();
   return useMutation({
-    mutationFn: (body: { provider_id: string; source_id: string }) =>
+    mutationFn: (body: { provider_id: string; source_id: string; media_id?: string }) =>
       api<{ id: string; created: boolean }>("/sources/import/catalog", {
         method: "POST",
         body: JSON.stringify(body),

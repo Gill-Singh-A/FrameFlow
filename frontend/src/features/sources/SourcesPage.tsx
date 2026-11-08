@@ -13,7 +13,7 @@ import { useDebounced } from "../../hooks/useDebounced";
 import { ImportDialog } from "./ImportDialog";
 import { SourceCard } from "./SourceCard";
 
-function CatalogRow({ result }: { result: CatalogResult }) {
+function CatalogRow({ result, mediaId }: { result: CatalogResult; mediaId?: string }) {
   const add = useImportCatalog();
   return (
     <li className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-raised p-3">
@@ -34,7 +34,13 @@ function CatalogRow({ result }: { result: CatalogResult }) {
       <Button
         aria-label={`Add source: ${result.title}`}
         disabled={add.isPending || add.isSuccess}
-        onClick={() => add.mutate({ provider_id: result.provider_id, source_id: result.source_id })}
+        onClick={() =>
+          add.mutate({
+            provider_id: result.provider_id,
+            source_id: result.source_id,
+            ...(mediaId ? { media_id: mediaId } : {}),
+          })
+        }
       >
         {add.isPending ? (
           <LoaderCircle aria-hidden className="size-4 animate-spin" />
@@ -47,9 +53,16 @@ function CatalogRow({ result }: { result: CatalogResult }) {
   );
 }
 
-function CatalogSection() {
+/** Searches enabled open catalogs. On a title page, what is added attaches to it. */
+export function CatalogSection({
+  mediaId,
+  initialQuery = "",
+}: {
+  mediaId?: string;
+  initialQuery?: string;
+} = {}) {
   const providers = useCatalogProviders();
-  const [text, setText] = useState("");
+  const [text, setText] = useState(initialQuery);
   const q = useDebounced(text.trim(), 400);
   const enabled = providers.data?.filter((provider) => provider.enabled) ?? [];
   const search = useCatalogSearch(q, enabled.length > 0);
@@ -105,7 +118,11 @@ function CatalogSection() {
       {search.data && search.data.results.length > 0 && (
         <ul className="space-y-2">
           {search.data.results.map((result) => (
-            <CatalogRow key={`${result.provider_id}:${result.source_id}`} result={result} />
+            <CatalogRow
+              key={`${result.provider_id}:${result.source_id}`}
+              result={result}
+              mediaId={mediaId}
+            />
           ))}
         </ul>
       )}
