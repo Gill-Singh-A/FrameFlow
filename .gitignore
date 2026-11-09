@@ -17,3 +17,7 @@ frontend/e2e/.fixtures/
 
 # Release archives from scripts/release.sh
 /dist/
+
+# AI assistant configuration — never commit
+CLAUDE.md
+.claude/
