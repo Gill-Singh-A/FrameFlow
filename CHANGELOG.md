@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.2.0 (2026-11-09)
+
+### New features
+
+- **Auto-source on add:** when torrent search is enabled, adding a title
+  automatically searches configured providers and attaches the best result,
+  prioritising 1080p. For series, each season is searched individually.
+- **Background download:** start downloading a source ahead of playback from
+  the title page. The download runs in the background, resumes where it left
+  off, and playback reuses an already-downloading torrent with no double work.
+- **Buffer visualization:** the seek bar shows how far ahead the browser has
+  buffered, like YouTube's or Netflix's gray bar.
+- **Collapsible sources panel:** the Sources section on a title page is
+  collapsed by default, showing a status summary ("2 sources ready",
+  "1 downloading"). Click to expand.
+
+### Changes
+
+- The server binds `0.0.0.0` by default (was `127.0.0.1`). Other devices on
+  the LAN can reach it without setting `APP_HOST`. Device pairing still guards
+  access when `ENABLE_LAN_ACCESS=true`.
+- The media title is shown in the player during playback.
+- Removing a title with an active download stops the download cleanly instead
+  of refusing.
+
 ## 1.1.0 (2026-11-08)
 
 ### Renamed to FrameFlow

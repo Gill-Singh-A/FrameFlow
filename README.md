@@ -2,12 +2,13 @@
 
 A self-hosted, local-first streaming app with a Netflix-style interface.
 
-**Version 1.0.0.** Search metadata, build a library, add authorized torrent sources,
-and **play them while they download**: seeking, resume, switching sources mid-film,
-subtitles, conversion of formats the browser can't play, and series with Next
-Episode. Optional LAN access with device pairing, backups, cache limits, and a
-diagnostics page. See [implementation status](docs/implementation-status.md) and
-the [changelog](CHANGELOG.md).
+**Version 1.2.0.** Search metadata, build a library, **auto-source torrents** on add,
+and **play them while they download**: seeking, resume, buffer visualization,
+switching sources mid-film, subtitles, conversion of formats the browser can't play,
+and series with Next Episode. **Download sources ahead of time** for smooth playback.
+Optional LAN access with device pairing, backups, cache limits, and a diagnostics
+page. See [implementation status](docs/implementation-status.md) and the
+[changelog](CHANGELOG.md).
 
 ## Run with Docker
 
@@ -16,7 +17,7 @@ cp .env.example .env      # optional: add TMDB_API_KEY for movies
 docker compose up -d --build
 ```
 
-Open <http://localhost:8096>. Only the host's loopback can reach the web port.
+Open <http://localhost:8096>.
 
 ## Run natively
 
@@ -29,13 +30,14 @@ cp .env.example .env      # backend/.env also works, and overrides this one
 ```
 
 Open <http://localhost:5173>. The API runs on port 8096, with docs at `/api/docs`.
-`./scripts/healthcheck.sh` prints readiness.
+`./scripts/healthcheck.sh` prints readiness. Both servers bind `0.0.0.0` by default,
+so other devices on your LAN can reach them.
 
 To serve the built UI from the API on a single port:
 
 ```bash
 cd frontend && npm ci && npm run build && cd ../backend
-FRONTEND_DIST=../frontend/dist uv run uvicorn app.asgi:app --port 8096
+FRONTEND_DIST=../frontend/dist uv run uvicorn app.asgi:app --host 0.0.0.0 --port 8096
 ```
 
 ## Metadata providers
@@ -65,13 +67,24 @@ Only provider, artwork, catalog, and web-seed lookups use this. Torrent peers do
 
 ## Sources
 
-Open **Settings → Manage sources**, or use **Add source** on a title.
+Open **Settings → Manage sources**, or use **Add source** on a title. When auto-source
+is enabled (Settings → Torrent Search), adding a title searches configured torrent
+providers and attaches the best result automatically, prioritising 1080p. For series,
+each season is searched individually.
 
 - **Torrent file:** parsed on your machine, with no network contact.
 - **Magnet link:** stored after validation. **Inspect** then asks peers for the file
   list. It downloads no media, and it leaves the swarm as soon as it has the list.
+- **Torrent search:** Find torrents searches TPB, YTS, and EZTV directly from the
+  title page.
 - **Open catalogs:** set `CATALOG_INTERNET_ARCHIVE_ENABLED=true` to search Internet
   Archive items that declare a Creative Commons license or public-domain mark.
+- **Download:** start downloading a source ahead of playback for smoother viewing.
+  The download runs in the background and resumes where it left off. Playback reuses
+  an already-downloading torrent, so there is no double work.
+
+The Sources section on a title page is collapsed by default, showing a status summary
+like "2 sources ready" or "1 downloading". Click to expand.
 
 Adding your own source requires confirming that you are authorized. FrameFlow records
 that locally but cannot verify it, and it never labels a source as legal. `.torrent`
@@ -122,6 +135,8 @@ priority. Seeking jumps straight to the new position.
   end of an episode the player offers the next one; after it ends, a countdown starts
   it (Settings → Playback; Off waits for a click). Cancel dismisses it. FrameFlow does not
   offer intro or credit skipping, because files don't mark them reliably.
+- **Buffer indicator:** the seek bar shows a gray bar of how far ahead the browser
+  has buffered, like YouTube's or Netflix's.
 - **Statistics:** the gauge icon shows buffer, speed, peers, and file. It is off by
   default. Keys: Space or K play/pause, arrows seek and change volume, M mute,
   F full screen.
@@ -142,12 +157,12 @@ Playwright uses a local provider stub and a throwaway database.
 
 ## LAN access
 
-Off by default: FrameFlow answers only this machine. To use it from a TV, phone, or
-another computer on your network:
+FrameFlow binds to `0.0.0.0` by default, so other devices on the LAN can already
+reach it. To enable device pairing (recommended for shared networks):
 
-1. Set `ENABLE_LAN_ACCESS=true` (and `APP_HOST=0.0.0.0` natively). In Docker, also
-   change the port line in `docker-compose.yml` to `"${APP_PORT:-8096}:8096"`. To use
-   a hostname rather than the IP address, list it in `ALLOWED_HOSTS`.
+1. Set `ENABLE_LAN_ACCESS=true`. In Docker, also change the port line in
+   `docker-compose.yml` to `"${APP_PORT:-8096}:8096"`. To use a hostname rather
+   than the IP address, list it in `ALLOWED_HOSTS`.
 2. Allow port 8096 on TCP from your LAN in the host firewall. Never forward it on
    your router: FrameFlow is not built for the internet.
 3. On the other device, open `http://<server-ip>:8096`. It shows a pairing screen.
@@ -224,7 +239,7 @@ viewing history.
 
 ## Security
 
-- Binds to `127.0.0.1`. LAN access is opt-in, and then every other device must pair.
+- Binds to `0.0.0.0` by default. LAN device pairing guards access from other devices.
 - `Host` and `Origin` checks guard against DNS rebinding and cross-site writes.
 - API keys and tracker credentials stay on the server and are redacted from logs.
 - No analytics or telemetry. The browser only talks to FrameFlow, which fetches

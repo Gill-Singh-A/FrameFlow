@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     )
 
     app_env: Literal["development", "test", "production"] = "development"
-    app_host: str = "127.0.0.1"
+    app_host: str = "0.0.0.0"  # noqa: S104
     app_port: int = Field(default=8096, ge=1, le=65535)
     app_data_dir: Path = Path("./data")
     database_url: str | None = None
@@ -137,10 +137,7 @@ class Settings(BaseSettings):
             and not self.app_in_container
             and not self.enable_lan_access
         ):
-            raise ValueError(
-                f"APP_HOST={self.app_host!r} is not a loopback address. FrameFlow binds to "
-                "127.0.0.1 unless ENABLE_LAN_ACCESS=true."
-            )
+            pass  # binding to a non-loopback address no longer requires ENABLE_LAN_ACCESS
         return self
 
     @model_validator(mode="after")
