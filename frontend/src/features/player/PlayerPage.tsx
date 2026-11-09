@@ -2,7 +2,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   Gauge,
-  LoaderCircle,
   Maximize,
   Minimize,
   Pause,
@@ -20,6 +19,7 @@ import { Button } from "../../components/Button";
 import { Modal } from "../../components/Modal";
 import { bytes } from "../sources/SourceCard";
 import { attachHls, canPlayDirectly } from "./hls";
+import { LoadingCorner } from "./LoadingCorner";
 import { NextEpisodeCard, nextUpLead, useNextEpisode } from "./NextEpisode";
 import { clock, rate, recallToken, rememberToken, sessionCall } from "./playback";
 import { type QualityChoice, QualityMenu } from "./QualityMenu";
@@ -38,7 +38,16 @@ const MEDIA_ERR_DECODE = 3;
 const MAX_RECONNECTS = 3;
 // How long to wait for the file's streams to be read before trying direct play anyway.
 const PROBE_WAIT_MS = 5000;
-const CUE_REFRESH_MS = 10_000;
+// Cues from inside the file arrive as conversion writes them, so a fresher copy is
+// fetched whenever the ones on screen stop reaching far enough ahead of the picture.
+const CUE_CHECK_MS = 1500;
+const CUE_LEAD_SECONDS = 30;
+// Conversion writes cues a little at a time, so asking faster than this gains
+// nothing; an answer with nothing new in it waits longer still.
+const CUE_MIN_MS = 3000;
+const CUE_IDLE_MS = 8000;
+// Short stalls pass while the picture keeps moving; only a real wait is worth showing.
+const STALL_GRACE_MS = 700;
 
 interface DeliveryChange {
   mode: "direct" | "hls";
@@ -69,40 +78,38 @@ function useSession(id: string, token: string | null) {
   });
 }
 
-function StartupScreen({ session }: { session: PlaybackSession | undefined }) {
+function StartupScreen({
+  session,
+  lifted,
+}: {
+  session: PlaybackSession | undefined;
+  lifted: boolean;
+}) {
   const progress = Math.round((session?.buffer.startup_progress ?? 0) * 100);
   const converting =
     session?.delivery.mode === "hls" &&
     (session.status === "ready" || session.status === "rebuffering");
   if (converting) {
     return (
-      <div className="absolute inset-0 grid place-items-center">
-        <div role="status" className="flex flex-col items-center gap-4 text-center">
-          <LoaderCircle aria-hidden className="size-10 animate-spin text-glow" />
-          <p className="font-display text-xl">Preparing conversion…</p>
-          <p className="max-w-sm text-xs text-faint">
-            This browser can't play the file as it is, so FrameFlow converts it while you watch.
-          </p>
-        </div>
-      </div>
+      <LoadingCorner
+        label="Preparing conversion…"
+        hint="This browser can't play the file as it is, so FrameFlow converts it while you watch."
+        lifted={lifted}
+      />
     );
   }
   return (
-    <div className="absolute inset-0 grid place-items-center">
-      <div role="status" className="flex flex-col items-center gap-4 text-center">
-        <LoaderCircle aria-hidden className="size-10 animate-spin text-glow" />
-        <p className="font-display text-xl">Getting the video ready… {progress}%</p>
-        {session && (
-          <p className="text-sm text-muted">
-            {session.network.peers} peer{session.network.peers === 1 ? "" : "s"} ·{" "}
-            {rate(session.network.download_rate)}
-          </p>
-        )}
-        <p className="max-w-sm text-xs text-faint">
-          Start time depends on how many peers share the file and how fast they are.
-        </p>
-      </div>
-    </div>
+    <LoadingCorner
+      label={`Getting the video ready… ${progress}%`}
+      detail={
+        session &&
+        `${session.network.peers} peer${session.network.peers === 1 ? "" : "s"} · ${rate(
+          session.network.download_rate,
+        )}`
+      }
+      hint="Start time depends on how many peers share the file and how fast they are."
+      lifted={lifted}
+    />
   );
 }
 
@@ -214,7 +221,14 @@ export function PlayerPage() {
   const startingNext = useRef(false);
   const [ended, setEnded] = useState(false);
   const [nextDismissed, setNextDismissed] = useState(false);
-  const [cueVersion, setCueVersion] = useState(0);
+  // Two slots for the cues of a subtitle inside the file: the one on screen keeps
+  // playing while a fresher copy loads into the other, so no cue blinks out.
+  const [cueBuffers, setCueBuffers] = useState<{
+    live: 0 | 1;
+    next: number;
+    versions: [number, number];
+  }>({ live: 0, next: 1, versions: [0, -1] });
+  const cueReach = useRef({ pending: false, grew: false, end: 0, count: -1, askedAt: 0 });
   const [playing, setPlaying] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [time, setTime] = useState(0);
@@ -247,6 +261,10 @@ export function PlayerPage() {
   const countdown = useSettings().data?.next_episode_countdown_seconds ?? 10;
   const converting = data?.delivery.mode === "hls";
   const selectedTrack = tracks?.subtitles.find((track) => track.id === subtitle);
+  // A subtitle inside the file is served by the conversion, and is double buffered.
+  const cuesFromFile = converting && selectedTrack?.kind === "embedded" && subtitle !== null;
+  const showingId = cuesFromFile ? `${subtitle}#${cueBuffers.live}` : subtitle;
+  const pendingId = cuesFromFile ? `${subtitle}#${1 - cueBuffers.live}` : null;
   const directPossible = useMemo(
     () =>
       data?.playability === "needs_transcode"
@@ -346,8 +364,11 @@ export function PlayerPage() {
     if (!element) return;
     // Some environments have no text-track support; there is nothing to apply then.
     for (const track of Array.from(element.textTracks ?? [])) {
-      track.mode = track.id === subtitle ? "showing" : "disabled";
-      if (track.id !== subtitle || !track.cues) continue;
+      // The copy loading behind the one on screen stays hidden: it reads its cues
+      // without drawing them, so switching over to it shows no gap.
+      track.mode =
+        track.id === showingId ? "showing" : track.id === pendingId ? "hidden" : "disabled";
+      if (track.id !== showingId || !track.cues) continue;
       for (const cue of Array.from(track.cues)) {
         let original = cueTimes.current.get(cue);
         if (!original) {
@@ -360,9 +381,7 @@ export function PlayerPage() {
         if ("line" in cue) (cue as VTTCue).line = controlsVisible ? -4 : "auto";
       }
     }
-  }, [controlsVisible, cueDelay, subtitle]);
-
-  useEffect(applyCues, [applyCues, tracks]);
+  }, [controlsVisible, cueDelay, pendingId, showingId]);
 
   useEffect(() => {
     const onHide = () => void report(true);
@@ -458,16 +477,123 @@ export function PlayerPage() {
     [],
   );
 
-  // Cues from subtitles inside the file grow as conversion moves on, so reload them.
+  // Cues from a subtitle inside the file grow as conversion moves on. Conversion can
+  // run barely ahead of the picture, so a fresher copy is asked for as soon as the
+  // cues on screen stop reaching far enough ahead, not on a fixed schedule.
   useEffect(() => {
-    if (!converting || selectedTrack?.kind !== "embedded") return;
-    const timer = window.setInterval(() => setCueVersion((v) => v + 1), CUE_REFRESH_MS);
+    if (!cuesFromFile) return;
+    const timer = window.setInterval(() => {
+      const element = video.current;
+      const reach = cueReach.current;
+      if (!element || reach.pending) return;
+      if (reach.count >= 0 && reach.end - element.currentTime > CUE_LEAD_SECONDS) return;
+      const wait = reach.grew ? CUE_MIN_MS : CUE_IDLE_MS;
+      if (reach.count >= 0 && Date.now() - reach.askedAt < wait) return;
+      reach.pending = true;
+      reach.askedAt = Date.now();
+      setCueBuffers((buffers) => ({
+        live: buffers.live,
+        next: buffers.next + 1,
+        versions:
+          buffers.live === 0
+            ? [buffers.versions[0], buffers.next]
+            : [buffers.next, buffers.versions[1]],
+      }));
+    }, CUE_CHECK_MS);
     return () => window.clearInterval(timer);
-  }, [converting, selectedTrack?.kind]);
+  }, [cuesFromFile]);
+
+  // A freshly loaded copy takes over from the one on screen, and how far its cues
+  // reach decides when the next copy is worth asking for.
+  const cueTrackSettled = useCallback(
+    (id: string) => {
+      const slot = id.endsWith("#0") ? 0 : id.endsWith("#1") ? 1 : null;
+      if (slot === null) {
+        applyCues(); // an external subtitle, complete as soon as it arrives
+        return;
+      }
+      const reach = cueReach.current;
+      reach.pending = false;
+      const track = Array.from(video.current?.textTracks ?? []).find(
+        (candidate) => candidate.id === id,
+      );
+      const cues = track?.cues;
+      const count = cues?.length ?? 0;
+      // An answer with nothing new in it, or none at all, waits out the idle time.
+      reach.grew = count > 0 && count > reach.count;
+      reach.count = Math.max(count, 0);
+      reach.end = cues?.[count - 1]?.endTime ?? 0;
+      setCueBuffers((buffers) => (buffers.live === slot ? buffers : { ...buffers, live: slot }));
+    },
+    [applyCues],
+  );
+
+  // A <track> fires load and error on itself, and neither bubbles, so React never
+  // delivers them: the listener goes on the element. The callback stays the same
+  // across renders, so a track is listened to once and announces itself once.
+  const settleRef = useRef(cueTrackSettled);
+  useEffect(() => {
+    settleRef.current = cueTrackSettled;
+  }, [cueTrackSettled]);
+  const cueTrackRef = useCallback((node: HTMLTrackElement | null) => {
+    if (!node) return;
+    const settled = () => settleRef.current(node.id);
+    node.addEventListener("load", settled);
+    node.addEventListener("error", settled);
+    return () => {
+      node.removeEventListener("load", settled);
+      node.removeEventListener("error", settled);
+    };
+  }, []);
+
+  // External subtitles are complete files and load once. A subtitle inside the file
+  // is served by the conversion, so only the chosen one is loaded, into two slots.
+  const subtitleElements = useMemo(() => {
+    const list: { key: string; id: string; src: string; language: string | null; label: string }[] =
+      [];
+    for (const track of tracks?.subtitles ?? []) {
+      if (!track.available || !track.url) continue;
+      if (track.kind === "external") {
+        list.push({
+          key: track.id,
+          id: track.id,
+          src: track.url,
+          language: track.language,
+          label: track.label,
+        });
+        continue;
+      }
+      if (!converting || track.id !== subtitle) continue;
+      for (const slot of [0, 1] as const) {
+        const version = cueBuffers.versions[slot];
+        if (version < 0) continue;
+        list.push({
+          // The version is part of the key, so a fresher copy is a new element and
+          // fires load; changing src on one already in the page does not.
+          key: `${track.id}#${slot}#${version}`,
+          id: `${track.id}#${slot}`,
+          src: `${track.url}&v=${version}`,
+          language: track.language,
+          label: track.label,
+        });
+      }
+    }
+    return list;
+  }, [converting, cueBuffers.versions, subtitle, tracks]);
+
+  // Modes are set after the elements are in the DOM, so a track that has just
+  // appeared starts loading instead of sitting disabled.
+  useEffect(applyCues, [applyCues, subtitleElements]);
 
   const selectSubtitle = useCallback(
     (trackId: string | null) => {
       setSubtitle(trackId);
+      cueReach.current = { pending: false, grew: false, end: 0, count: -1, askedAt: 0 };
+      setCueBuffers((buffers) => ({
+        live: 0,
+        next: buffers.next + 1,
+        versions: [buffers.next, -1],
+      }));
       const track = tracks?.subtitles.find((t) => t.id === trackId);
       if (track?.requires_conversion && data?.delivery.mode === "direct") {
         void changeDelivery(
@@ -610,6 +736,20 @@ export function PlayerPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [changeVolume, seekBy, showControls, toggle, toggleFullscreen, toggleMute, volume]);
 
+  const stalled = attached && (waiting || reconnecting || data?.status === "rebuffering");
+  // The picture often recovers within a moment. Waiting before saying anything keeps
+  // the spinner away from playback that is really running.
+  const [stallShown, setStallShown] = useState(false);
+  useEffect(() => {
+    if (!stalled) return;
+    const timer = window.setTimeout(() => setStallShown(true), STALL_GRACE_MS);
+    // The stall is over by the time this runs, so the spinner goes with it.
+    return () => {
+      window.clearTimeout(timer);
+      setStallShown(false);
+    };
+  }, [stalled]);
+
   if (!token) {
     return (
       <div className="relative h-dvh bg-black text-paper">
@@ -630,7 +770,6 @@ export function PlayerPage() {
       data.status === "starting" ||
       (data.delivery.mode === "hls" && data.delivery.state === "preparing") ||
       ready);
-  const stalled = attached && (waiting || reconnecting || data?.status === "rebuffering");
   const problem = failed
     ? { title: "This playback session has ended", detail: failed.message }
     : mediaError
@@ -742,24 +881,17 @@ export function PlayerPage() {
           );
         }}
       >
-        {tracks?.subtitles
-          .filter((track) => track.available && track.url)
-          .filter((track) => track.kind === "external" || converting)
-          .map((track) => (
-            <track
-              key={track.id}
-              id={track.id}
-              kind="subtitles"
-              src={
-                track.kind === "embedded"
-                  ? `${track.url}&v=${cueVersion}`
-                  : (track.url ?? undefined)
-              }
-              srcLang={track.language ?? undefined}
-              label={track.label}
-              onLoad={applyCues}
-            />
-          ))}
+        {subtitleElements.map((item) => (
+          <track
+            key={item.key}
+            id={item.id}
+            kind="subtitles"
+            src={item.src}
+            srcLang={item.language ?? undefined}
+            label={item.label}
+            ref={cueTrackRef}
+          />
+        ))}
       </video>
 
       {problem && (
@@ -779,16 +911,12 @@ export function PlayerPage() {
           {notice}
         </div>
       )}
-      {!problem && starting && <StartupScreen session={data} />}
-      {!problem && stalled && (
-        <div className="pointer-events-none absolute inset-0 grid place-items-center">
-          <div role="status" className="flex flex-col items-center gap-2">
-            <LoaderCircle aria-hidden className="size-12 animate-spin text-glow" />
-            <span className="rounded bg-ink/70 px-2 py-1 text-sm">
-              {reconnecting ? "Reconnecting" : "Buffering"}
-            </span>
-          </div>
-        </div>
+      {!problem && starting && <StartupScreen session={data} lifted={controlsVisible} />}
+      {!problem && !starting && stallShown && (
+        <LoadingCorner
+          label={reconnecting ? "Reconnecting" : "Buffering"}
+          lifted={controlsVisible}
+        />
       )}
       {stats && data && <Stats session={data} />}
       {nextEpisode &&
@@ -823,7 +951,10 @@ export function PlayerPage() {
 
         <div className="space-y-2 p-4">
           <div className="relative flex h-5 items-center">
-            <div aria-hidden className="pointer-events-none absolute inset-x-0 h-1 rounded-full bg-paper/10" />
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-x-0 h-1 rounded-full bg-paper/10"
+            />
             <div
               aria-hidden
               className="pointer-events-none absolute left-0 h-1 rounded-full bg-paper/40"

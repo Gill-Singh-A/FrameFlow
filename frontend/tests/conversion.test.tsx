@@ -141,6 +141,56 @@ function open(body: PlaybackSession, routes: Record<string, unknown> = {}) {
 
 const video = () => screen.findByLabelText("Open Film") as Promise<HTMLVideoElement>;
 
+interface FakeCue {
+  startTime: number;
+  endTime: number;
+  line: number | "auto";
+}
+
+/** jsdom builds no text tracks from <track>, so stand in for them and record the modes. */
+function fakeTextTracks(element: HTMLVideoElement) {
+  const states = new Map<string, { mode: string; cues: FakeCue[] | null }>();
+  const stateOf = (id: string) => {
+    const existing = states.get(id);
+    if (existing) return existing;
+    const fresh = { mode: "disabled", cues: null as FakeCue[] | null };
+    states.set(id, fresh);
+    return fresh;
+  };
+  Object.defineProperty(element, "textTracks", {
+    configurable: true,
+    get: () =>
+      Array.from(element.querySelectorAll("track")).map((node) => {
+        const state = stateOf(node.id);
+        return {
+          id: node.id,
+          get mode() {
+            return state.mode;
+          },
+          set mode(value: string) {
+            state.mode = value;
+          },
+          get cues() {
+            return state.cues;
+          },
+        };
+      }),
+  });
+  return {
+    mode: (id: string) => stateOf(id).mode,
+    setCues: (id: string, cues: FakeCue[]) => {
+      stateOf(id).cues = cues;
+    },
+  };
+}
+
+/** The nth <track> in the page, so a missing one fails as itself. */
+function slot(element: HTMLVideoElement, index: number): HTMLTrackElement {
+  const node = element.querySelectorAll("track")[index];
+  if (!node) throw new Error(`There is no track ${index}.`);
+  return node;
+}
+
 beforeEach(() => {
   hlsInstances.length = 0;
   HTMLMediaElement.prototype.canPlayType = () => "probably";
@@ -278,6 +328,43 @@ describe("Quality, audio, and embedded subtitles", () => {
     await userEvent.click(within(group).getByRole("radio", { name: /English/ }));
     await waitFor(() => expect(element.querySelector("track")).not.toBeNull());
     expect(element.querySelector("track")?.getAttribute("src")).toContain("embedded/0.vtt");
+  });
+
+  it("loads fresher cues behind the ones on screen, so none blink out", async () => {
+    open(session({ delivery: hls() }));
+    renderAt(`/watch/${ID}`);
+    const element = await video();
+    const tracks = fakeTextTracks(element);
+    const count = () => element.querySelectorAll("track").length;
+
+    await userEvent.click(screen.getByRole("button", { name: "Subtitles and audio" }));
+    const group = screen.getByRole("radiogroup", { name: "Subtitle track" });
+    await userEvent.click(within(group).getByRole("radio", { name: /English/ }));
+
+    // The chosen track is shown as soon as it is in the page, not left disabled.
+    await waitFor(() => expect(count()).toBe(1));
+    expect(slot(element, 0).id).toBe("embedded-0#0");
+    await waitFor(() => expect(tracks.mode("embedded-0#0")).toBe("showing"));
+
+    // Conversion has written cues only to 00:05, so a fresher copy is worth asking for.
+    tracks.setCues("embedded-0#0", [{ startTime: 0, endTime: 5, line: "auto" }]);
+    fireEvent.load(slot(element, 0));
+
+    await waitFor(() => expect(count()).toBe(2), { timeout: 4000 });
+    expect(slot(element, 1).id).toBe("embedded-0#1");
+    expect(slot(element, 1).getAttribute("src")).not.toBe(slot(element, 0).getAttribute("src"));
+
+    // It loads hidden, so the cues already on screen keep playing while it arrives.
+    expect(tracks.mode("embedded-0#0")).toBe("showing");
+    expect(tracks.mode("embedded-0#1")).toBe("hidden");
+
+    tracks.setCues("embedded-0#1", [
+      { startTime: 0, endTime: 5, line: "auto" },
+      { startTime: 6, endTime: 9, line: "auto" },
+    ]);
+    fireEvent.load(slot(element, 1));
+    await waitFor(() => expect(tracks.mode("embedded-0#1")).toBe("showing"));
+    expect(tracks.mode("embedded-0#0")).toBe("hidden");
   });
 });
 

@@ -25,6 +25,25 @@
 - Removing a title with an active download stops the download cleanly instead
   of refusing.
 
+### Fixes
+
+- **Loading moved out of the way:** the startup, conversion and buffering
+  spinners sit in the bottom-right corner instead of covering the middle of the
+  picture, and a brief stall has to last a moment before anything is shown, so
+  a hiccup during smooth playback no longer flashes a spinner over the film.
+- **Subtitles no longer run out a few seconds after being chosen:** cues from
+  inside a file arrive as conversion writes them, and were refetched only every
+  10 seconds, so on a machine where conversion runs barely ahead of the picture
+  the subtitles stopped almost at once. A fresher copy is now fetched as soon as
+  the cues on screen stop reaching far enough ahead, and it loads behind the one
+  playing, so no cue blinks out while it arrives.
+- A subtitle chosen from inside the file is now shown once conversion starts,
+  instead of staying loaded but hidden.
+- Subtitle delay and the lift above the control bar are applied when a track
+  finishes loading. A `<track>` reports that on itself and the event does not
+  bubble, so React never delivered it and the settings were applied late or not
+  at all.
+
 ## 1.1.0 (2026-11-08)
 
 ### Renamed to FrameFlow
