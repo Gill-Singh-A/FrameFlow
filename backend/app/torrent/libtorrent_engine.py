@@ -17,6 +17,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import ipaddress
+import subprocess
+
 import httpx
 import libtorrent as lt
 
@@ -87,12 +90,34 @@ class LibtorrentEngine:
     async def _run[T](self, function: Callable[..., T], *args: Any) -> T:
         return await asyncio.get_running_loop().run_in_executor(self._executor, function, *args)
 
+    @staticmethod
+    def _listen_interfaces(host: str, port: int) -> str:
+        """Build the listen_interfaces string for libtorrent.
+
+        Some builds (Debian's libtorrent 2.1) silently rewrite 0.0.0.0 to
+        127.0.0.1. Work around it by expanding the wildcard to real IPs.
+        """
+        try:
+            addr = ipaddress.ip_address(host)
+        except ValueError:
+            return f"{host}:{port}"
+        if not addr.is_unspecified:
+            return f"{host}:{port}"
+        result = subprocess.run(
+            ["hostname", "-I"], capture_output=True, text=True, timeout=5
+        )
+        ips = result.stdout.strip().split() if result.returncode == 0 else []
+        v4 = [ip for ip in ips if ":" not in ip]
+        if not v4:
+            return f"{host}:{port}"
+        return ",".join(f"{ip}:{port}" for ip in v4)
+
     def _ensure_session(self) -> Any:
         if self._session is None:
             o = self.options
             self._session = lt.session(
                 {
-                    "listen_interfaces": f"{o.listen_host}:{o.listen_port}",
+                    "listen_interfaces": self._listen_interfaces(o.listen_host, o.listen_port),
                     "user_agent": f"FrameFlow/{__version__}",
                     "enable_dht": o.enable_dht,
                     "enable_lsd": o.enable_lsd,
@@ -116,6 +141,14 @@ class LibtorrentEngine:
                     | lt.alert.category_t.storage_notification,
                 }
             )
+            if o.enable_dht:
+                for router in [
+                    ("router.bittorrent.com", 6881),
+                    ("router.utorrent.com", 6881),
+                    ("dht.transmissionbt.com", 6881),
+                    ("dht.libtorrent.org", 25401),
+                ]:
+                    self._session.add_dht_router(*router)
             log.info("torrent_session_started", listening=self._session.is_listening())
         return self._session
 
