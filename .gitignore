@@ -20,4 +20,5 @@ frontend/e2e/.fixtures/
 
 # AI assistant configuration — never commit
 CLAUDE.md
+PROMPT.md
 .claude/
