@@ -128,6 +128,7 @@ def create_app(
             )
             await sources.recover()
             cache = CacheManager(settings, sessions, torrent_engine)
+            await cache.load_limit()
             playback = PlaybackManager(settings, sessions, torrent_engine, sources, cache)
             await playback.start()
             search_providers = build_torrent_search_providers(settings, client)

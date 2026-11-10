@@ -177,9 +177,7 @@ async def get_media(container: ContainerDep, session: SessionDep, media_id: Medi
 
 
 @router.delete("/{media_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def remove_media(
-    container: ContainerDep, session: SessionDep, media_id: MediaId
-) -> None:
+async def remove_media(container: ContainerDep, session: SessionDep, media_id: MediaId) -> None:
     """Removes a title, its sources, and its progress from the library."""
     sources, _ = await container.sources.list_sources(page=1, page_size=500, media_id=media_id)
     for source in sources:

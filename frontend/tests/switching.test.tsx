@@ -217,10 +217,9 @@ describe("Switching sources in the player", () => {
         position_seconds: 41,
       }),
     );
-    await waitFor(
-      () => expect(screen.getByLabelText("Reel").getAttribute("src")).toContain(NEW),
-      { timeout: 5000 },
-    );
+    await waitFor(() => expect(screen.getByLabelText("Reel").getAttribute("src")).toContain(NEW), {
+      timeout: 5000,
+    });
     const next = screen.getByLabelText("Reel") as HTMLVideoElement;
     await waitFor(() => expect(next.getAttribute("src")).toContain(NEW), { timeout: 5000 });
     expect(next.currentTime).toBe(41);

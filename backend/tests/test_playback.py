@@ -25,7 +25,7 @@ from app.torrent.engine import TorrentHandle, TorrentInput
 from app.torrent.libtorrent_engine import EngineOptions, LibtorrentEngine
 from tests.conftest import Harness, Running
 from tests.media_fixtures import make_clip
-from tests.torrent_fixtures import Fixture, LocalSeeder, build_single_file
+from tests.torrent_fixtures import Fixture, LocalSeeder, build_fixture, build_single_file
 
 TORRENT = {"content-type": "application/x-bittorrent"}
 
@@ -648,3 +648,125 @@ async def test_long_session_with_many_seeks_leaks_nothing(start_player: Any, cli
         await asyncio.sleep(0.5)
         assert open_files() <= baseline_files + 4
         assert len(player.app.container.playback.live) == 1
+
+
+async def test_playback_and_a_background_download_share_one_torrent(
+    harness: Harness, tmp_path: Path
+) -> None:
+    """Playing one episode of a pack that is downloading must not stop the rest of the
+    pack, and stopping playback must leave the download running."""
+    pack = build_fixture(tmp_path / "seed")
+    seeder = LocalSeeder(pack, upload_kib=256)
+    engines: list[SwarmEngine] = []
+
+    def factory(_: Settings) -> SwarmEngine:
+        engines.append(SwarmEngine(seeder.port))
+        return engines[-1]
+
+    try:
+        async with harness(
+            engine_factory=factory,
+            playback_startup_buffer_seconds=1,
+            playback_forward_buffer_seconds=5,
+            playback_backward_buffer_seconds=1,
+        ) as app:
+            media = await app.client.post(
+                "/api/v1/media", json={"provider": "tmdb", "external_id": "movie/603"}
+            )
+            imported = await app.client.post(
+                "/api/v1/sources/import/torrent",
+                content=pack.torrent,
+                params={"rights_confirmed": "true", "media_id": media.json()["id"]},
+                headers=TORRENT,
+            )
+            source_id = imported.json()["id"]
+            source = (await app.client.get(f"/api/v1/sources/{source_id}")).json()
+            videos = sorted(f["index"] for f in source["files"] if f["media_kind"] == "video")
+            assert len(videos) == 2
+            engine = engines[0]
+
+            def wanted() -> set[int]:
+                priorities = engine._handles[source_id].get_file_priorities()
+                return {index for index, value in enumerate(priorities) if value > 0}
+
+            started = await app.client.post(f"/api/v1/sources/{source_id}/download")
+            assert started.status_code == 202, started.text
+            assert set(videos) <= wanted()
+
+            response = await app.client.post(
+                "/api/v1/playback/sessions", json={"source_id": source_id, "file_index": videos[0]}
+            )
+            assert response.status_code == 201, response.text
+            player = Player(app, engine, response.json())
+            await player.wait_for("ready")
+            # Both videos stay selected, and the other one's pieces stay wanted.
+            assert set(videos) <= wanted()
+            other = await engine.file_geometry(TorrentHandle(source_id), videos[1])
+            pieces = engine.priorities(source_id)
+            assert all(pieces[p] > 0 for p in range(other.first_piece, other.last_piece + 1))
+
+            # Removing the source while it plays is refused, download or not.
+            busy = await app.client.delete(f"/api/v1/sources/{source_id}")
+            assert busy.status_code == 409
+
+            stopped = await app.client.delete(
+                f"/api/v1/playback/sessions/{player.id}",
+                headers={"X-Playback-Token": player.token},
+            )
+            assert stopped.status_code == 204
+            assert engine.is_active(source_id)
+            assert app.container.sources.is_downloading(source_id)
+            await eventually(lambda: set(videos) <= wanted())
+
+            await app.client.delete(f"/api/v1/sources/{source_id}/download")
+            assert not engine.is_active(source_id)
+    finally:
+        seeder.close()
+
+
+async def test_stopping_a_download_while_playing_keeps_playback(
+    harness: Harness, tmp_path: Path
+) -> None:
+    pack = build_fixture(tmp_path / "seed")
+    seeder = LocalSeeder(pack, upload_kib=256)
+    engines: list[SwarmEngine] = []
+
+    def factory(_: Settings) -> SwarmEngine:
+        engines.append(SwarmEngine(seeder.port))
+        return engines[-1]
+
+    try:
+        async with harness(
+            engine_factory=factory,
+            playback_startup_buffer_seconds=1,
+            playback_forward_buffer_seconds=5,
+            playback_backward_buffer_seconds=1,
+        ) as app:
+            media = await app.client.post(
+                "/api/v1/media", json={"provider": "tmdb", "external_id": "movie/603"}
+            )
+            imported = await app.client.post(
+                "/api/v1/sources/import/torrent",
+                content=pack.torrent,
+                params={"rights_confirmed": "true", "media_id": media.json()["id"]},
+                headers=TORRENT,
+            )
+            source_id = imported.json()["id"]
+            source = (await app.client.get(f"/api/v1/sources/{source_id}")).json()
+            videos = sorted(f["index"] for f in source["files"] if f["media_kind"] == "video")
+            engine = engines[0]
+            response = await app.client.post(
+                "/api/v1/playback/sessions", json={"source_id": source_id, "file_index": videos[0]}
+            )
+            player = Player(app, engine, response.json())
+            await app.client.post(f"/api/v1/sources/{source_id}/download")
+            assert videos[1] in {
+                i for i, v in enumerate(engine._handles[source_id].get_file_priorities()) if v > 0
+            }
+            await app.client.delete(f"/api/v1/sources/{source_id}/download")
+            assert engine.is_active(source_id), "playback still holds the torrent"
+            priorities = engine._handles[source_id].get_file_priorities()
+            assert priorities[videos[0]] > 0 and priorities[videos[1]] == 0
+            await player.wait_for("ready")
+    finally:
+        seeder.close()

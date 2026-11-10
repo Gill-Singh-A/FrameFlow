@@ -85,7 +85,16 @@ class CacheOut(BaseModel):
     artwork_bytes: int
     backup_bytes: int
     limit_bytes: int
+    # The limit from PLAYBACK_MAX_CACHE_GIB, and whether Settings overrides it.
+    default_limit_bytes: int
+    limit_is_default: bool
     sources: list[SourceCacheOut]
+
+
+class CacheLimitRequest(BaseModel):
+    """A new cache limit in GiB, or null to go back to PLAYBACK_MAX_CACHE_GIB."""
+
+    limit_gib: float | None = Field(default=None, ge=1, le=100_000)
 
 
 class ClearCacheRequest(BaseModel):

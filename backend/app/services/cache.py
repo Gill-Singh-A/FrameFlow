@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.config import Settings
 from app.core.logging import get_logger
 from app.db.models import MediaSource, PlaybackSession
+from app.services import app_settings
 from app.torrent.engine import TorrentEngine
 
 log = get_logger(__name__)
@@ -77,10 +78,34 @@ class CacheManager:
         self.engine = engine
         self._lock = asyncio.Lock()
         self.evicted_total = 0
+        # Set from Settings -> Storage; None uses PLAYBACK_MAX_CACHE_GIB.
+        self.limit_override_gib: float | None = None
+
+    @property
+    def default_limit_bytes(self) -> int:
+        return int(self.settings.playback_max_cache_gib * 1024**3)
 
     @property
     def limit_bytes(self) -> int:
-        return int(self.settings.playback_max_cache_gib * 1024**3)
+        if self.limit_override_gib is not None:
+            return int(self.limit_override_gib * 1024**3)
+        return self.default_limit_bytes
+
+    async def load_limit(self) -> None:
+        async with self.sessions() as session:
+            preferences = await app_settings.get_preferences(session)
+        value = preferences[app_settings.CACHE_LIMIT_GIB]
+        valid = isinstance(value, int | float) and not isinstance(value, bool) and value >= 1
+        self.limit_override_gib = float(value) if valid else None  # type: ignore[arg-type]
+
+    async def set_limit(self, limit_gib: float | None) -> int:
+        """Saves a new limit (None for the configured one) and applies it at once.
+        Returns the bytes freed by applying it."""
+        async with self.sessions() as session:
+            await app_settings.set_preference(session, app_settings.CACHE_LIMIT_GIB, limit_gib)
+        self.limit_override_gib = limit_gib
+        log.info("cache_limit_changed", limit_gib=limit_gib)
+        return await self.enforce()
 
     def _folder(self, source_id: str) -> Path:
         return self.settings.media_cache_dir / source_id

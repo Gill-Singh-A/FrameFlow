@@ -72,6 +72,28 @@ async def test_cache_limit_evicts_oldest_inactive_first(harness: Harness) -> Non
         assert bad.status_code == 422
 
 
+async def test_cache_limit_set_in_settings_persists_and_resets(harness: Harness) -> None:
+    async with harness(playback_max_cache_gib=30) as app:
+        usage = (await app.client.get("/api/v1/cache")).json()
+        assert usage["limit_is_default"] is True
+        assert usage["limit_bytes"] == usage["default_limit_bytes"] == 30 * 1024**3
+
+        changed = await app.client.put("/api/v1/cache/limit", json={"limit_gib": 2.5})
+        assert changed.status_code == 200
+        assert changed.json()["limit_bytes"] == int(2.5 * 1024**3)
+        assert changed.json()["limit_is_default"] is False
+        assert app.container.cache.limit_bytes == int(2.5 * 1024**3)
+
+        too_small = await app.client.put("/api/v1/cache/limit", json={"limit_gib": 0.5})
+        assert too_small.status_code == 422
+
+    async with harness(playback_max_cache_gib=30) as app:  # the same data, restarted
+        assert (await app.client.get("/api/v1/cache")).json()["limit_bytes"] == int(2.5 * 1024**3)
+        reset = (await app.client.put("/api/v1/cache/limit", json={"limit_gib": None})).json()
+        assert reset["limit_is_default"] is True
+        assert reset["limit_bytes"] == 30 * 1024**3
+
+
 async def media_count(app: Running) -> int:
     count: int = (await app.client.get("/api/v1/media")).json()["total"]
     return count

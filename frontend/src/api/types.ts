@@ -397,6 +397,8 @@ export interface CacheUsage {
   artwork_bytes: number;
   backup_bytes: number;
   limit_bytes: number;
+  default_limit_bytes: number;
+  limit_is_default: boolean;
   sources: {
     source_id: string;
     name: string | null;

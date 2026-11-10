@@ -7,7 +7,13 @@ from sqlalchemy import select
 
 from app.api.deps import ContainerDep, SessionDep
 from app.db.models import MediaItem, MediaSource
-from app.schemas.system import CacheOut, ClearCacheRequest, ClearCacheResponse, SourceCacheOut
+from app.schemas.system import (
+    CacheLimitRequest,
+    CacheOut,
+    ClearCacheRequest,
+    ClearCacheResponse,
+    SourceCacheOut,
+)
 
 router = APIRouter(prefix="/cache", tags=["cache"])
 
@@ -27,6 +33,8 @@ async def cache_usage(container: ContainerDep, session: SessionDep) -> CacheOut:
         artwork_bytes=report.artwork_bytes,
         backup_bytes=report.backup_bytes,
         limit_bytes=report.limit_bytes,
+        default_limit_bytes=container.cache.default_limit_bytes,
+        limit_is_default=container.cache.limit_override_gib is None,
         sources=[
             SourceCacheOut(
                 source_id=c.source_id,
@@ -39,6 +47,16 @@ async def cache_usage(container: ContainerDep, session: SessionDep) -> CacheOut:
             for c in reversed(report.sources)  # most recently used first
         ],
     )
+
+
+@router.put("/limit")
+async def set_cache_limit(
+    container: ContainerDep, session: SessionDep, body: CacheLimitRequest
+) -> CacheOut:
+    """Changes the downloaded-media limit and applies it straight away: caches over
+    it are removed, oldest-played first, never one in use."""
+    await container.cache.set_limit(body.limit_gib)
+    return await cache_usage(container, session)
 
 
 @router.post("/clear")

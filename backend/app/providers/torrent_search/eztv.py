@@ -19,9 +19,7 @@ class EztvProvider:
         self._base = base_url.rstrip("/")
         self._http = http
 
-    async def search(
-        self, query: str, *, category: str | None = None
-    ) -> list[TorrentSearchResult]:
+    async def search(self, query: str, *, category: str | None = None) -> list[TorrentSearchResult]:
         if category == "movie":
             return []
         payload: Any = await self._http.get_json(

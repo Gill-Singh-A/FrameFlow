@@ -131,6 +131,7 @@ class LiveSession:
     persisted_activity: float = field(default_factory=time.monotonic)
     playhead: int = 0
     window: tuple[int, int] | None = None
+    selection_version: int = 0  # the source's file selection the window was applied over
     # For MP4s: None until known, then whether and where the index trails the media.
     index: IndexLocation | None = None
     index_checked: bool = False
@@ -402,14 +403,17 @@ class PlaybackManager:
                     web_seed_hosts=self.sources.web_seed_hosts(provider_id),
                 )
             )
-            # The video plus its subtitle files, which are small: nothing else.
-            await self.engine.select_files(
-                handle, [file.torrent_file_index, *(s.file_index for s in subtitles)]
+            # The video plus its subtitle files, which are small. A background download
+            # of the same torrent keeps its own files selected too.
+            await self.sources.claim_for_playback(
+                source_id, [file.torrent_file_index, *(s.file_index for s in subtitles)]
             )
             geometry = await self.engine.file_geometry(handle, file.torrent_file_index)
             reader = await self.engine.open_file_reader(handle, file.torrent_file_index)
         except TorrentEngineError as exc:
-            if self.engine.is_active(source_id):
+            if not await self.sources.release_playback(source_id) and self.engine.is_active(
+                source_id
+            ):
                 await self.engine.remove(handle)
             status = 409 if exc.code == "torrent_sessions_full" else 503
             raise AppError(exc.code, exc.message, status) from exc
@@ -479,9 +483,13 @@ class PlaybackManager:
             live.geometry, live.playhead, self.forward_bytes(live), self.backward_bytes(live)
         )
         key = (window.first, window.last)
-        if not force and key == live.window:
+        # A change of file selection (a download starting or stopping) resets piece
+        # priorities, so the window goes back on even if the playhead hasn't moved.
+        version = self.sources.selection_version(live.source_id)
+        if not force and key == live.window and version == live.selection_version:
             return
         live.window = key
+        live.selection_version = version
         await self.engine.set_sequential_window(
             live.handle,
             live.file_index,
@@ -987,8 +995,11 @@ class PlaybackManager:
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(live.streams_idle.wait(), CLOSE_WAIT_SECONDS)
         resume = None
-        download_active = self.sources.is_downloading(live.source_id)
-        if self.engine.is_active(live.source_id) and not download_active:
+        # Deleting the data ends a background download too: its files are going away.
+        downloading = await self.sources.release_playback(
+            live.source_id, keep_download=not delete_data
+        )
+        if self.engine.is_active(live.source_id) and not downloading:
             resume = await self.engine.remove(live.handle, delete_data=delete_data)
         resume_path = self._resume_path(live.source_id)
         if delete_data:

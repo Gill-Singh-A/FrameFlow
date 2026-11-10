@@ -93,9 +93,7 @@ class TorrentSearchService:
         category = "series" if is_series else "movie"
 
         if is_series and season_numbers:
-            return await self._auto_add_series(
-                media_id, title, season_numbers, category, quality
-            )
+            return await self._auto_add_series(media_id, title, season_numbers, category, quality)
 
         query = f"{title} {year}" if year else title
         results, _ = await self.search(query, category=category)

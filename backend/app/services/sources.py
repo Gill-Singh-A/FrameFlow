@@ -111,7 +111,12 @@ class SourceService:
         self.metadata = metadata
         self.catalog = catalog
         self.artwork = artwork
-        self._downloading: set[str] = set()
+        # A torrent can serve a background download and a playback session at once.
+        # Each says which files it needs; the engine gets the union, so neither one
+        # narrows the other's selection.
+        self._downloading: dict[str, frozenset[int]] = {}
+        self._playback_files: dict[str, frozenset[int]] = {}
+        self._selection_versions: dict[str, int] = {}
         self.limits = TorrentLimits(
             max_metadata_bytes=settings.torrent_max_metadata_bytes,
             max_files=settings.torrent_max_files,
@@ -588,6 +593,44 @@ class SourceService:
     def is_downloading(self, source_id: str) -> bool:
         return source_id in self._downloading
 
+    def selection_version(self, source_id: str) -> int:
+        """Changes whenever the engine's file selection for a source is rewritten.
+
+        Rewriting file priorities resets piece priorities, so playback reapplies its
+        window when this moves.
+        """
+        return self._selection_versions.get(source_id, 0)
+
+    async def _apply_selection(self, source_id: str) -> None:
+        wanted = self._downloading.get(source_id, frozenset()) | self._playback_files.get(
+            source_id, frozenset()
+        )
+        if not wanted or not self.engine.is_active(source_id):
+            return
+        await self.engine.select_files(TorrentHandle(source_id), sorted(wanted))
+        self._selection_versions[source_id] = self.selection_version(source_id) + 1
+
+    async def claim_for_playback(self, source_id: str, file_indices: list[int]) -> None:
+        """Playback needs these files; a running download keeps its own as well."""
+        self._playback_files[source_id] = frozenset(file_indices)
+        await self._apply_selection(source_id)
+
+    async def release_playback(self, source_id: str, *, keep_download: bool = True) -> bool:
+        """Playback is done with this source. Returns True when a background download
+        still uses the torrent, so the caller must leave it in the engine."""
+        self._playback_files.pop(source_id, None)
+        if not keep_download:
+            self._downloading.pop(source_id, None)
+        if source_id not in self._downloading or not self.engine.is_active(source_id):
+            return False
+        # Playback's read deadlines and window would otherwise outlive it.
+        try:
+            await self.engine.clear_deadlines(TorrentHandle(source_id))
+            await self._apply_selection(source_id)
+        except TorrentEngineError:
+            log.warning("download_selection_failed", source_id=source_id)
+        return True
+
     async def start_download(self, source_id: str) -> None:
         """Activates the torrent and selects video files for background download."""
         source = await self.get(source_id)
@@ -610,6 +653,10 @@ class SourceService:
             ) from exc
 
         handle = TorrentHandle(source_id)
+        video_indices = frozenset(
+            f.torrent_file_index for f in source.files if f.media_kind == "video"
+        )
+        playing = source_id in self._playback_files
         try:
             await self.engine.add_torrent(
                 TorrentInput(
@@ -620,16 +667,16 @@ class SourceService:
                     web_seed_hosts=self.web_seed_hosts(source.provider_id),
                 )
             )
-            video_indices = [f.torrent_file_index for f in source.files if f.media_kind == "video"]
-            if video_indices:
-                await self.engine.select_files(handle, video_indices)
+            self._downloading[source_id] = video_indices
+            await self._apply_selection(source_id)
         except TorrentEngineError as exc:
-            if self.engine.is_active(source_id):
+            self._downloading.pop(source_id, None)
+            # A playing session owns the torrent too, so it stays.
+            if self.engine.is_active(source_id) and not playing:
                 await self.engine.remove(handle)
             status_code = 409 if exc.code == "torrent_sessions_full" else 503
             raise AppError(exc.code, exc.message, status_code) from exc
 
-        self._downloading.add(source_id)
         log.info("download_started", source_id=source_id)
 
     async def stop_download(self, source_id: str, *, keep_active: bool = False) -> None:
@@ -638,8 +685,16 @@ class SourceService:
         When *keep_active* is true the torrent stays in the engine (another
         consumer, such as a playback session, is using it).
         """
-        self._downloading.discard(source_id)
-        if keep_active or not self.engine.is_active(source_id):
+        self._downloading.pop(source_id, None)
+        if not self.engine.is_active(source_id):
+            return
+        if keep_active or source_id in self._playback_files:
+            # Playback goes on with only the files it needs.
+            try:
+                await self._apply_selection(source_id)
+            except TorrentEngineError:
+                log.warning("download_selection_failed", source_id=source_id)
+            log.info("download_stopped", source_id=source_id)
             return
         handle = TorrentHandle(source_id)
         resume = await self.engine.remove(handle)
@@ -661,7 +716,7 @@ class SourceService:
         if source.availability_status == Availability.INSPECTING:
             raise AppError("source_busy", "This source is being inspected. Try again shortly.", 409)
         if self.engine.is_active(source_id):
-            if self.is_downloading(source_id):
+            if self.is_downloading(source_id) and source_id not in self._playback_files:
                 await self.stop_download(source_id)
             else:
                 raise AppError("source_busy", "This source is in use. Try again shortly.", 409)

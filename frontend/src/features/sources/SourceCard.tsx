@@ -194,13 +194,20 @@ function DownloadProgress({ source }: { source: Source }) {
   return (
     <div className="space-y-1">
       <div className="flex items-center justify-between text-xs text-muted">
-        <span>
-          Downloading… {(pct * 100).toFixed(1)}%
-        </span>
+        <span>Downloading… {(pct * 100).toFixed(1)}%</span>
         {rate !== null && rate > 0 && <span>{bytes(rate)}/s</span>}
       </div>
-      <div className="h-1.5 rounded-full bg-line" role="progressbar" aria-valuenow={Math.round(pct * 100)} aria-valuemin={0} aria-valuemax={100}>
-        <div className="h-full rounded-full bg-glow transition-all" style={{ width: `${pct * 100}%` }} />
+      <div
+        className="h-1.5 rounded-full bg-line"
+        role="progressbar"
+        aria-valuenow={Math.round(pct * 100)}
+        aria-valuemin={0}
+        aria-valuemax={100}
+      >
+        <div
+          className="h-full rounded-full bg-glow transition-all"
+          style={{ width: `${pct * 100}%` }}
+        />
       </div>
     </div>
   );

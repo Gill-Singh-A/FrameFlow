@@ -130,6 +130,7 @@ describe("Devices", () => {
 });
 
 const MIB = 1024 * 1024;
+const GIB = 1024 * MIB;
 
 describe("Storage", () => {
   it("shows usage, keeps what's playing, and clears after confirming", async () => {
@@ -141,6 +142,8 @@ describe("Storage", () => {
           artwork_bytes: 2 * MIB,
           backup_bytes: 0,
           limit_bytes: 1024 * MIB,
+          default_limit_bytes: 1024 * MIB,
+          limit_is_default: true,
           sources: [
             {
               source_id: "a",
@@ -174,6 +177,50 @@ describe("Storage", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Clear media" }));
     expect(await screen.findByText(/Freed 200 MB; 1 in use was kept./)).toBeVisible();
     expect(calls.find((c) => c.key === "POST /cache/clear")?.body).toEqual({});
+  });
+
+  it("hides sources with nothing downloaded and saves a new limit", async () => {
+    const usage = (limit: number, isDefault: boolean) => ({
+      media_bytes: 3 * GIB,
+      conversion_bytes: 0,
+      artwork_bytes: 0,
+      backup_bytes: 0,
+      limit_bytes: limit,
+      default_limit_bytes: 30 * GIB,
+      limit_is_default: isDefault,
+      sources: [
+        {
+          source_id: "a",
+          name: "Film.2020",
+          title: "A Film",
+          bytes: 3 * GIB,
+          active: false,
+          last_used: "2026-11-08T10:00:00Z",
+        },
+        {
+          source_id: "b",
+          name: "Never.Played",
+          title: "Unplayed Show",
+          bytes: 0,
+          active: false,
+          last_used: "2026-10-01T10:00:00Z",
+        },
+      ],
+    });
+    const calls = stubApi({
+      "GET /cache": { body: usage(30 * GIB, true) },
+      "PUT /cache/limit": { body: usage(10 * GIB, false) },
+    });
+    show(<StorageSection />);
+    expect(await screen.findByText("A Film")).toBeVisible();
+    expect(screen.queryByText("Unplayed Show")).toBeNull();
+    const input = screen.getByRole("spinbutton", { name: "Cache limit in GB" });
+    expect(input).toHaveValue(30);
+    await userEvent.clear(input);
+    await userEvent.type(input, "10");
+    await userEvent.click(screen.getByRole("button", { name: "Save limit" }));
+    expect(await screen.findByRole("button", { name: /Use default/ })).toBeVisible();
+    expect(calls.find((c) => c.key === "PUT /cache/limit")?.body).toEqual({ limit_gib: 10 });
   });
 });
 

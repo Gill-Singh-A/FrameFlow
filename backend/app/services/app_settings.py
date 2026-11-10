@@ -11,10 +11,13 @@ FEATURED_ENABLED = "featured_enabled"
 # Seconds the Next Episode card counts down after an episode ends; 0 never auto-plays.
 NEXT_EPISODE_COUNTDOWN = "next_episode_countdown_seconds"
 AUTO_SOURCE_ENABLED = "auto_source_enabled"
+# Overrides PLAYBACK_MAX_CACHE_GIB from Settings -> Storage; None keeps the configured one.
+CACHE_LIMIT_GIB = "cache_limit_gib"
 DEFAULTS: dict[str, object] = {
     FEATURED_ENABLED: True,
     NEXT_EPISODE_COUNTDOWN: 10,
     AUTO_SOURCE_ENABLED: None,
+    CACHE_LIMIT_GIB: None,
 }
 
 

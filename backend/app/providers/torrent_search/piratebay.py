@@ -29,9 +29,7 @@ class PirateBayProvider:
         self._base = base_url.rstrip("/")
         self._http = http
 
-    async def search(
-        self, query: str, *, category: str | None = None
-    ) -> list[TorrentSearchResult]:
+    async def search(self, query: str, *, category: str | None = None) -> list[TorrentSearchResult]:
         cat = _CATEGORY_MAP.get(category or "", _VIDEO_CATEGORY)
         payload: Any = await self._http.get_json(
             f"{self._base}/q.php", params={"q": query, "cat": cat}

@@ -33,5 +33,6 @@ class TorrentSearchProvider(Protocol):
     provider_id: str
     display_name: str
 
-    async def search(self, query: str, *, category: str | None = None) -> list[TorrentSearchResult]:
-        ...
+    async def search(
+        self, query: str, *, category: str | None = None
+    ) -> list[TorrentSearchResult]: ...

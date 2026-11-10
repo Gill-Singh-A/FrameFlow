@@ -8,7 +8,10 @@ peer port and no DHT traffic until the user asks for a torrent operation.
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import os
+import shutil
+import subprocess
 import threading
 import time
 from collections.abc import Callable
@@ -16,9 +19,6 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-
-import ipaddress
-import subprocess
 
 import httpx
 import libtorrent as lt
@@ -103,8 +103,11 @@ class LibtorrentEngine:
             return f"{host}:{port}"
         if not addr.is_unspecified:
             return f"{host}:{port}"
-        result = subprocess.run(
-            ["hostname", "-I"], capture_output=True, text=True, timeout=5
+        hostname = shutil.which("hostname")
+        if hostname is None:
+            return f"{host}:{port}"
+        result = subprocess.run(  # noqa: S603  (fixed arguments, resolved binary)
+            [hostname, "-I"], capture_output=True, text=True, timeout=5, check=False
         )
         ips = result.stdout.strip().split() if result.returncode == 0 else []
         v4 = [ip for ip in ips if ":" not in ip]
@@ -441,6 +444,17 @@ class LibtorrentEngine:
         # does not reconnect them when the playhead later needs more.
         for piece in range(geometry.first_piece, geometry.last_piece + 1):
             priorities[piece] = BACKGROUND_PRIORITY
+        # Other selected files (a background download of the rest of a season pack)
+        # keep downloading behind the playhead instead of being switched off.
+        layout = native.torrent_file().layout()
+        piece_length = geometry.piece_length
+        for index, file_priority in enumerate(native.get_file_priorities()):
+            size = layout.file_size(index)
+            if file_priority <= DONT_DOWNLOAD or size <= 0 or index == geometry.file_index:
+                continue
+            offset = layout.file_offset(index)
+            for piece in range(offset // piece_length, (offset + size - 1) // piece_length + 1):
+                priorities[piece] = max(priorities[piece], BACKGROUND_PRIORITY)
         for span, priority in tiers:
             for piece in span:
                 priorities[piece] = max(priorities[piece], priority)

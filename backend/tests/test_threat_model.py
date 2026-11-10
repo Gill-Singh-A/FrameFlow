@@ -96,9 +96,12 @@ def test_no_unlicensed_index_appears_in_the_code() -> None:
     for root in (REPO / "backend" / "app", REPO / "frontend" / "src", REPO / "frontend" / "e2e"):
         for path in root.rglob("*"):
             code = path.suffix in {".py", ".ts", ".tsx", ".mjs", ".js"} and path.is_file()
-            if code and not _in_torrent_search(path):
-                if UNLICENSED_INDEXES.search(path.read_text(errors="ignore")):
-                    offenders.append(str(path.relative_to(REPO)))
+            if (
+                code
+                and not _in_torrent_search(path)
+                and UNLICENSED_INDEXES.search(path.read_text(errors="ignore"))
+            ):
+                offenders.append(str(path.relative_to(REPO)))
     assert offenders == []
 
 

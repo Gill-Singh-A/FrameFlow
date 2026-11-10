@@ -303,10 +303,7 @@ export const useTorrentSearch = (q: string, category: string | null, enabled: bo
     queryKey: ["torrent-search", q, category],
     enabled: enabled && q.length > 0,
     queryFn: ({ signal }) =>
-      api<TorrentSearchResponse>(
-        `/torrent-search${query({ q, category })}`,
-        { signal },
-      ),
+      api<TorrentSearchResponse>(`/torrent-search${query({ q, category })}`, { signal }),
     retry: false,
   });
 

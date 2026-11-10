@@ -103,9 +103,7 @@ export function SettingsPage() {
                   className="size-5 accent-glow"
                   checked={data.torrent_search.auto_source_enabled}
                   disabled={update.isPending}
-                  onChange={(event) =>
-                    update.mutate({ auto_source_enabled: event.target.checked })
-                  }
+                  onChange={(event) => update.mutate({ auto_source_enabled: event.target.checked })}
                 />
               </label>
             )}
@@ -155,8 +153,8 @@ export function SettingsPage() {
         </>
       )}
 
-      <DevicesSection />
       <StorageSection />
+      <DevicesSection />
       <BackupsSection />
       <DiagnosticsSection />
 

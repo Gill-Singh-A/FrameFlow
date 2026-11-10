@@ -1,10 +1,6 @@
 import { ArrowUpDown, Download, LoaderCircle, Search, Sparkles } from "lucide-react";
 import { useState } from "react";
-import {
-  useAddTorrentResult,
-  useAutoSearchSource,
-  useTorrentSearch,
-} from "../../api/hooks";
+import { useAddTorrentResult, useAutoSearchSource, useTorrentSearch } from "../../api/hooks";
 import type { TorrentSearchResult } from "../../api/types";
 import { Button } from "../../components/Button";
 import { Modal } from "../../components/Modal";
@@ -189,9 +185,7 @@ export function TorrentSearchDialog({
       </div>
 
       {search.data && search.data.unavailable.length > 0 && (
-        <p className="text-xs text-faint">
-          Unavailable: {search.data.unavailable.join(", ")}
-        </p>
+        <p className="text-xs text-faint">Unavailable: {search.data.unavailable.join(", ")}</p>
       )}
     </Modal>
   );

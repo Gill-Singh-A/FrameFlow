@@ -92,8 +92,7 @@ export function SourcesPanel({ mediaId, title }: { mediaId: string; title: strin
               <p className="font-medium text-paper">Nothing to play yet.</p>
               <p>
                 Adding a title to your library saves its description, not the video. To watch it,
-                attach a source:{" "}
-                {catalogOn ? "find it in an open catalog below, or " : ""}use{" "}
+                attach a source: {catalogOn ? "find it in an open catalog below, or " : ""}use{" "}
                 <strong className="text-paper">Add source</strong> for a torrent file or magnet link
                 you're authorized to use.
               </p>
