@@ -78,7 +78,13 @@ const session = (id: string, src: string, overrides: Partial<PlaybackSession> = 
   size_bytes: 50_000_000,
   duration_seconds: 90,
   resume_position_seconds: null,
-  buffer: { buffered_bytes: 1, buffered_seconds: 1, startup_bytes: 1, startup_progress: 1 },
+  buffer: {
+    buffered_bytes: 1,
+    buffered_seconds: 1,
+    startup_bytes: 1,
+    startup_progress: 1,
+    downloaded_spans: [],
+  },
   network: { peers: 2, seeds: 1, download_rate: 500_000, upload_rate: 0, downloaded_bytes: 1 },
   delivery: {
     mode: "direct" as const,

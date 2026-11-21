@@ -2,7 +2,21 @@
 
 ## Unreleased
 
+### New features
+
+- **The seek bar shows what has been downloaded**, in dark orange, as the several
+  separate ranges a file really arrives in rather than one bar from the start.
+  Jumping into a gap means waiting; jumping into orange is instant. The session
+  status carries them as `buffer.downloaded_spans`.
+- **Back and forward ten seconds** from two buttons beside Play, matching what the
+  left and right arrow keys already did.
+
 ### Fixes
+
+- **The seek bar's buffer indicator was never visible.** A native range control
+  paints its own opaque track over anything behind it, so the bar showing how far
+  the browser had buffered was hidden in Chromium from the start. The control now
+  draws only its thumb, and the layers behind it show.
 
 - **Widescreen releases get their full height back.** The quality menu left out
   any profile taller than the picture, and a 2.39:1 release sold as "1080p" is

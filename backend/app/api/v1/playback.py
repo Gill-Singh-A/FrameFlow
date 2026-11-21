@@ -107,6 +107,12 @@ def to_out(manager: PlaybackManager, live: LiveSession) -> SessionOut:
             buffered_seconds=round(live.buffered_bytes / live.byte_rate, 1),
             startup_bytes=startup,
             startup_progress=1.0 if startup == 0 else min(live.buffered_bytes / startup, 1.0),
+            downloaded_spans=[
+                (round(start / live.size, 5), round(end / live.size, 5))
+                for start, end in live.downloaded
+            ]
+            if live.size
+            else [],
         ),
         network=NetworkInfo(
             peers=live.network.peers,

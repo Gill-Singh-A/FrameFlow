@@ -51,6 +51,44 @@ def playback_window(
     return Window(first, last)
 
 
+def downloaded_spans(
+    geometry: FileGeometry, have: list[bool], max_spans: int
+) -> tuple[tuple[int, int], ...]:
+    """The file's byte ranges that are on disk, as `[start, end)`, in order.
+
+    `have[i]` describes piece `geometry.first_piece + i`. Playback fills a file in
+    priority tiers rather than in order, so what is downloaded is usually several
+    runs: the startup span, the window around the playhead, and a container index at
+    the end. Reporting them as runs is the only honest shape; a single number from
+    the start would claim bytes that are not there.
+
+    Runs are merged across their smallest gaps until at most `max_spans` remain, so
+    the payload stays bounded on a torrent with small pieces while the picture keeps
+    its shape. Merging only ever overstates a gap as filled, never a run as missing.
+    """
+    runs: list[list[int]] = []
+    first = geometry.first_piece
+    for offset, present in enumerate(have):
+        if not present:
+            continue
+        start, end = geometry.piece_file_span(first + offset)
+        if runs and runs[-1][1] >= start:
+            runs[-1][1] = end
+        else:
+            runs.append([start, end])
+    if max_spans >= 1 and len(runs) > max_spans:
+        gaps = sorted(runs[i + 1][0] - runs[i][1] for i in range(len(runs) - 1))
+        widest_merged = gaps[len(runs) - max_spans - 1]
+        merged = [runs[0]]
+        for run in runs[1:]:
+            if run[0] - merged[-1][1] <= widest_merged:
+                merged[-1][1] = run[1]
+            else:
+                merged.append(run)
+        runs = merged
+    return tuple((start, end) for start, end in runs)
+
+
 def contiguous_bytes(geometry: FileGeometry, start: int, have: list[bool], limit: int) -> int:
     """Bytes available from `start` before the first missing piece, up to `limit`.
 

@@ -5,7 +5,12 @@ import pytest
 from app.media.formats import Playability, format_for
 from app.media.ranges import ByteRange, UnsatisfiableRange, clamp, parse_range
 from app.services.progress import reached_watched
-from app.torrent.pieces import FileGeometry, contiguous_bytes, playback_window
+from app.torrent.pieces import (
+    FileGeometry,
+    contiguous_bytes,
+    downloaded_spans,
+    playback_window,
+)
 
 SIZE = 1000
 
@@ -96,6 +101,27 @@ def test_contiguous_bytes_stops_at_first_gap() -> None:
     assert contiguous_bytes(GEOMETRY, 5, [False], limit=1000) == 0
     assert contiguous_bytes(GEOMETRY, 5, [True, True], limit=20) == 20
     assert contiguous_bytes(GEOMETRY, 100, [True], limit=20) == 0
+
+
+def test_downloaded_spans_report_every_run_not_just_the_first() -> None:
+    """A file arrives in priority tiers, so what is on disk is several runs."""
+    # Pieces 1..8 cover the file. The start, a gap, a middle run, a gap, the tail.
+    have = [True, True, False, False, True, True, False, True]
+    assert downloaded_spans(GEOMETRY, have, 64) == ((0, 18), (50, 82), (98, 100))
+    assert downloaded_spans(GEOMETRY, [False] * 8, 64) == ()
+    assert downloaded_spans(GEOMETRY, [True] * 8, 64) == ((0, 100),)
+
+
+def test_downloaded_spans_merge_across_their_smallest_gaps_when_capped() -> None:
+    """Small pieces could otherwise make the status response large."""
+    # Three runs: 0-18, 50-82, 98-100. The 98-100 tail is nearest to 50-82.
+    have = [True, True, False, False, True, True, False, True]
+    capped = downloaded_spans(GEOMETRY, have, 2)
+    assert capped == ((0, 18), (50, 100))
+    assert downloaded_spans(GEOMETRY, have, 1) == ((0, 100),)
+    # Merging only ever claims a gap is filled; no run is ever dropped.
+    assert capped[0][0] == 0
+    assert capped[-1][1] == 100
 
 
 @pytest.mark.parametrize(

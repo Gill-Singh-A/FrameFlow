@@ -292,6 +292,8 @@ export interface PlaybackSession {
     buffered_seconds: number;
     startup_bytes: number;
     startup_progress: number;
+    /** Parts of the file on disk, as [start, end] fractions of it. */
+    downloaded_spans: [number, number][];
   };
   network: {
     peers: number;

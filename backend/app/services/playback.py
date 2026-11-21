@@ -64,7 +64,7 @@ from app.torrent.engine import (
     TorrentHandle,
     TorrentInput,
 )
-from app.torrent.pieces import FileGeometry, playback_window
+from app.torrent.pieces import FileGeometry, downloaded_spans, playback_window
 
 log = get_logger(__name__)
 
@@ -73,6 +73,10 @@ DeliveryMode = Literal["direct", "hls"]
 DeliveryRequest = Literal["auto", "direct", "hls"]
 DeliveryState = Literal["direct", "preparing", "ready", "failed"]
 MAX_SUBTITLE_STREAMS = 8
+# Downloaded ranges reported to the player. Enough for the seek bar to show the real
+# shape of a part-filled file, few enough that a torrent with small pieces cannot
+# make the status response large.
+MAX_DOWNLOADED_SPANS = 64
 
 MONITOR_SECONDS = 0.5
 SWEEP_SECONDS = 30.0
@@ -136,6 +140,9 @@ class LiveSession:
     index: IndexLocation | None = None
     index_checked: bool = False
     buffered_bytes: int = 0
+    # Byte ranges of this file already on disk, for the seek bar. Several, because
+    # the file arrives in priority tiers rather than in order.
+    downloaded: tuple[tuple[int, int], ...] = ()
     active_streams: int = 0
     streams_idle: asyncio.Event = field(default_factory=asyncio.Event)
     closing: bool = False
@@ -547,6 +554,7 @@ class PlaybackManager:
         live.buffered_bytes = await self.engine.available_bytes(
             live.handle, live.file_index, live.playhead, self.forward_bytes(live)
         )
+        live.downloaded = await self._downloaded(live)
         starting = live.status in {SessionStatus.BUFFERING, SessionStatus.UNAVAILABLE}
         if live.status == SessionStatus.READY and live.probe_state == "pending":
             live.probe_state = "running"
@@ -633,6 +641,17 @@ class PlaybackManager:
                 "Another video is already being converted. Stop it and try again.",
                 409,
             )
+
+    async def _downloaded(self, live: LiveSession) -> tuple[tuple[int, int], ...]:
+        """Which parts of this file are on disk. One engine call per poll."""
+        try:
+            geometry = await self.engine.file_geometry(live.handle, live.file_index)
+            have = await self.engine.have_pieces(
+                live.handle, geometry.first_piece, geometry.last_piece
+            )
+        except TorrentEngineError:
+            return live.downloaded  # a torrent being torn down; keep the last picture
+        return downloaded_spans(geometry, have, MAX_DOWNLOADED_SPANS)
 
     def _hls_dir(self, live: LiveSession) -> Path:
         return self.settings.hls_dir / live.id

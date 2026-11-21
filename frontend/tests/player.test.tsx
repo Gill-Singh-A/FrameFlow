@@ -25,7 +25,16 @@ const session = (overrides: Partial<PlaybackSession> = {}): PlaybackSession => (
   size_bytes: 1_000_000,
   duration_seconds: 60,
   resume_position_seconds: null,
-  buffer: { buffered_bytes: 0, buffered_seconds: 0, startup_bytes: 100, startup_progress: 0.4 },
+  buffer: {
+    buffered_bytes: 0,
+    buffered_seconds: 0,
+    startup_bytes: 100,
+    startup_progress: 0.4,
+    downloaded_spans: [
+      [0, 0.12],
+      [0.4, 0.55],
+    ],
+  },
   network: { peers: 3, seeds: 1, download_rate: 2_500_000, upload_rate: 0, downloaded_bytes: 0 },
   delivery: {
     mode: "direct" as const,
@@ -242,6 +251,42 @@ describe("Player", () => {
     expect(screen.getByRole("button", { name: "Unmute" })).toBeVisible();
     fireEvent.keyDown(window, { key: "ArrowDown" });
     expect((screen.getByRole("slider", { name: "Volume" }) as HTMLInputElement).value).toBe("0");
+  });
+
+  it("steps back and forward ten seconds from the control bar", async () => {
+    openPlayer(session({ status: "ready" }));
+    renderAt(`/watch/${ID}`);
+    const video = (await screen.findByLabelText("Open Film")) as HTMLVideoElement;
+    await waitFor(() => expect(video.getAttribute("src")).toBeTruthy());
+    Object.defineProperty(video, "duration", { value: 600, configurable: true });
+    video.currentTime = 100;
+
+    await userEvent.click(screen.getByRole("button", { name: "Forward 10 seconds" }));
+    expect(video.currentTime).toBe(110);
+    await userEvent.click(screen.getByRole("button", { name: "Back 10 seconds" }));
+    expect(video.currentTime).toBe(100);
+
+    // Neither step may leave the file: the start and the end both clamp.
+    video.currentTime = 4;
+    await userEvent.click(screen.getByRole("button", { name: "Back 10 seconds" }));
+    expect(video.currentTime).toBe(0);
+    video.currentTime = 595;
+    await userEvent.click(screen.getByRole("button", { name: "Forward 10 seconds" }));
+    expect(video.currentTime).toBe(600);
+  });
+
+  it("marks the downloaded parts of the file on the seek bar", async () => {
+    openPlayer(session({ status: "ready" }));
+    renderAt(`/watch/${ID}`);
+    await screen.findByLabelText("Open Film");
+    // The fixture reports two runs, as a file filled in priority tiers really is.
+    const spans = await waitFor(() => {
+      const found = screen.getAllByTestId("downloaded-span");
+      expect(found).toHaveLength(2);
+      return found;
+    });
+    expect(spans[0]).toHaveStyle({ left: "0.000%", width: "12.000%" });
+    expect(spans[1]).toHaveStyle({ left: "40.000%", width: "15.000%" });
   });
 
   it("shows a buffering indicator when the stream waits", async () => {

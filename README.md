@@ -140,8 +140,15 @@ priority. Seeking jumps straight to the new position.
   end of an episode the player offers the next one; after it ends, a countdown starts
   it (Settings → Playback; Off waits for a click). Cancel dismisses it. FrameFlow does not
   offer intro or credit skipping, because files don't mark them reliably.
-- **Buffer indicator:** the seek bar shows a gray bar of how far ahead the browser
-  has buffered, like YouTube's or Netflix's.
+- **Seek bar:** three layers, like YouTube's or Netflix's. Amber is how far you have
+  watched. A pale bar past the playhead is how far the browser has buffered. **Dark
+  orange marks what has been downloaded from the swarm**, in as many pieces as there
+  are: a file arrives in priority tiers, not in order, so the parts on disk are
+  usually the opening, a stretch around the playhead, and the container index at the
+  end, with gaps between them. Jumping into a gap means waiting; jumping into orange
+  is instant.
+- **Skipping:** the two circular arrows beside Play step back and forward ten
+  seconds, and so do the left and right arrow keys.
 - **Statistics:** the gauge icon shows buffer, speed, peers, and file. It is off by
   default. Keys: Space or K play/pause, arrows seek and change volume, M mute,
   F full screen.

@@ -15,6 +15,8 @@
   --color-faint: #8d8376;
   --color-glow: #f5a524;
   --color-glow-soft: #ffc966;
+  /* Downloaded-from-the-swarm, under the brighter played bar on the seek track. */
+  --color-download: #b4530b;
   --color-danger: #f87168;
   --color-ok: #6fcf97;
 
@@ -92,6 +94,47 @@ h3 {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* The seek bar draws its own track, so the layers behind it stay visible: the
+   native range control paints an opaque track over anything underneath, which hid
+   the downloaded and buffered bars completely. Only the thumb is kept. */
+.seek {
+  appearance: none;
+  background: transparent;
+  height: 1.25rem;
+  cursor: pointer;
+}
+.seek::-webkit-slider-runnable-track {
+  background: transparent;
+  height: 1.25rem;
+}
+.seek::-moz-range-track {
+  background: transparent;
+  height: 1.25rem;
+}
+.seek::-webkit-slider-thumb {
+  appearance: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  margin-top: 0.1875rem;
+  border-radius: 9999px;
+  background: var(--color-glow);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.4);
+}
+.seek::-moz-range-thumb {
+  width: 0.875rem;
+  height: 0.875rem;
+  border: none;
+  border-radius: 9999px;
+  background: var(--color-glow);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.4);
+}
+.seek:disabled::-webkit-slider-thumb {
+  background: var(--color-faint);
+}
+.seek:disabled::-moz-range-thumb {
+  background: var(--color-faint);
 }
 
 /* Subtitle sizes, chosen in the player. */

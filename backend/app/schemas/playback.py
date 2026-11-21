@@ -46,6 +46,10 @@ class BufferInfo(BaseModel):
     buffered_seconds: float
     startup_bytes: int
     startup_progress: float
+    # Parts of the file on disk, as `[start, end]` fractions of it. Several, because
+    # the file arrives in priority tiers: the start, the window around the playhead,
+    # and any container index at the end.
+    downloaded_spans: list[tuple[float, float]] = []
 
 
 class NetworkInfo(BaseModel):

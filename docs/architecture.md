@@ -133,6 +133,31 @@ by a test or a measurement:
   file descriptor is lock-guarded, because a closed number can be reused for another
   file.
 
+## What the seek bar shows
+
+Three layers, drawn as plain elements behind the range control: how far the viewer
+has watched, how far the browser has buffered, and which parts of the file are on
+disk. The last of these is the only one the server can know, and it is reported as
+**several ranges**, not one number. Playback fills a file in priority tiers rather
+than in order, so what is downloaded is typically the opening, a stretch around the
+playhead, and the trailing MP4 index, with gaps between them; a single bar from the
+start would claim bytes that are not there. `torrent/pieces.py` turns the file's
+piece bitmap into those ranges, merging across the smallest gaps until at most 64
+remain so that a torrent with small pieces cannot inflate the status response.
+Merging can only overstate a gap as filled, never a run as missing.
+
+The ranges are fractions of the file, and the player lays them straight onto a
+timeline measured in seconds. That assumes a constant bitrate, the same
+approximation the buffer estimate already makes, and it is wrong by a little on a
+variable-bitrate file. `buffer.buffered_seconds` cannot be used for this: it is
+contiguous bytes from the playhead, capped at the forward window, so it says nothing
+about the rest of the file.
+
+The control needed its own track for any of this to be visible. A native
+`input[type=range]` paints an opaque track, which covered the layers behind it
+completely — the buffer bar had never been visible in Chromium. The input now draws
+only its thumb, and the three bars are drawn as elements under it.
+
 ## Source switching
 
 A switch is a second session at the same moment, not a change to the first. The

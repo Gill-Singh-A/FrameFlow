@@ -6,6 +6,8 @@ import {
   Minimize,
   Pause,
   Play,
+  RotateCcw,
+  RotateCw,
   Trash2,
   Volume2,
   VolumeX,
@@ -30,6 +32,8 @@ import { useTracks } from "./tracks";
 const PROGRESS_EVERY_MS = 10_000;
 const HIDE_CONTROLS_MS = 3000;
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+// Both the arrow keys and the two buttons beside Play move by this much.
+const SEEK_STEP_SECONDS = 10;
 const VOLUME_KEY = "frameflow.volume";
 // MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED, without relying on the global existing.
 const MEDIA_ERR_SRC_NOT_SUPPORTED = 4;
@@ -718,8 +722,8 @@ export function PlayerPage() {
       const actions: Record<string, () => void> = {
         " ": toggle,
         k: toggle,
-        ArrowLeft: () => seekBy(-10),
-        ArrowRight: () => seekBy(10),
+        ArrowLeft: () => seekBy(-SEEK_STEP_SECONDS),
+        ArrowRight: () => seekBy(SEEK_STEP_SECONDS),
         ArrowUp: () => changeVolume(volume + 0.1),
         ArrowDown: () => changeVolume(volume - 0.1),
         m: toggleMute,
@@ -735,6 +739,19 @@ export function PlayerPage() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [changeVolume, seekBy, showControls, toggle, toggleFullscreen, toggleMute, volume]);
+
+  // What the swarm has delivered, as fractions of the file, laid straight onto the
+  // seek bar: bytes and seconds are proportional at a constant bitrate, the same
+  // approximation the buffer estimate already makes. Several spans, because a file
+  // arrives in priority tiers rather than in order.
+  const spans = data?.buffer.downloaded_spans;
+  const downloadedSpans = useMemo(
+    () =>
+      (spans ?? [])
+        .map(([start, end]): [number, number] => [Math.max(start, 0), Math.min(end, 1)])
+        .filter(([start, end]) => end > start),
+    [spans],
+  );
 
   const stalled = attached && (waiting || reconnecting || data?.status === "rebuffering");
   // The picture often recovers within a moment. Waiting before saying anything keeps
@@ -955,10 +972,27 @@ export function PlayerPage() {
               aria-hidden
               className="pointer-events-none absolute inset-x-0 h-1 rounded-full bg-paper/10"
             />
+            {downloadedSpans.map(([start, end]) => (
+              <div
+                key={`${start}-${end}`}
+                aria-hidden
+                data-testid="downloaded-span"
+                className="pointer-events-none absolute h-1 rounded-full bg-download"
+                style={{
+                  left: `${(start * 100).toFixed(3)}%`,
+                  width: `${((end - start) * 100).toFixed(3)}%`,
+                }}
+              />
+            ))}
             <div
               aria-hidden
               className="pointer-events-none absolute left-0 h-1 rounded-full bg-paper/40"
               style={{ width: duration ? `${Math.min(buffered / duration, 1) * 100}%` : 0 }}
+            />
+            <div
+              aria-hidden
+              className="pointer-events-none absolute left-0 h-1 rounded-full bg-glow"
+              style={{ width: duration ? `${Math.min(time / duration, 1) * 100}%` : 0 }}
             />
             <input
               type="range"
@@ -972,10 +1006,20 @@ export function PlayerPage() {
               onChange={(event) => {
                 if (video.current) video.current.currentTime = Number(event.target.value);
               }}
-              className="relative w-full accent-glow"
+              className="seek relative w-full"
             />
           </div>
           <div className="flex flex-wrap items-center gap-1 sm:gap-2">
+            <button
+              type="button"
+              aria-label={`Back ${SEEK_STEP_SECONDS} seconds`}
+              title={`Back ${SEEK_STEP_SECONDS} seconds (left arrow)`}
+              disabled={!attached}
+              onClick={() => seekBy(-SEEK_STEP_SECONDS)}
+              className={iconButton}
+            >
+              <RotateCcw aria-hidden className="size-5" />
+            </button>
             <button
               type="button"
               aria-label={playing ? "Pause" : "Play"}
@@ -988,6 +1032,16 @@ export function PlayerPage() {
               ) : (
                 <Play aria-hidden className="size-6 fill-current" />
               )}
+            </button>
+            <button
+              type="button"
+              aria-label={`Forward ${SEEK_STEP_SECONDS} seconds`}
+              title={`Forward ${SEEK_STEP_SECONDS} seconds (right arrow)`}
+              disabled={!attached}
+              onClick={() => seekBy(SEEK_STEP_SECONDS)}
+              className={iconButton}
+            >
+              <RotateCw aria-hidden className="size-5" />
             </button>
             <button
               type="button"

@@ -35,7 +35,7 @@ Errors always use one envelope. `code` is stable; `message` is safe to display.
 | `GET /sources/{id}/metadata/candidates?q` | Scored title candidates |
 | `POST /sources/{id}/attach` | Link to a title by `media_id` or provider and ID |
 | `POST /playback/sessions` | Body `{"source_id", "file_index"}`; returns `token` and `stream_url` |
-| `GET /playback/sessions/{id}` | Status, buffer, and network diagnostics |
+| `GET /playback/sessions/{id}` | Status, buffer, and network diagnostics. `buffer.downloaded_spans` is the parts of the file on disk, as `[start, end]` fractions of it |
 | `GET`, `HEAD /playback/sessions/{id}/stream` | Byte-range media stream |
 | `POST /playback/sessions/{id}/seek` | Body `{"position_seconds"}`; moves the priority window |
 | `POST /playback/sessions/{id}/progress` | Body `{"position_seconds", "duration_seconds"}` |

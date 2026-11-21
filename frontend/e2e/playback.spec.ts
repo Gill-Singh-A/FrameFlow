@@ -26,6 +26,7 @@ test("a torrent-backed video plays, seeks, pauses, and resumes", async ({ page }
   await expect(page.getByRole("button", { name: /^Play/ })).toHaveCount(0);
 
   const panel = page.getByRole("region", { name: "Sources" });
+  await page.getByRole("button", { name: /^Sources/ }).click(); // collapsed by default
   await panel.getByRole("button", { name: "Add source" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel(/choose a .torrent file/i).setInputFiles(TORRENT);
@@ -52,6 +53,33 @@ test("a torrent-backed video plays, seeks, pauses, and resumes", async ({ page }
   await expect
     .poll(async () => (await videoState(page)).time, { timeout: 30_000 })
     .toBeGreaterThan(71);
+
+  // The downloaded parts of the file are painted on the seek bar. The native range
+  // control used to cover them with its own opaque track, so this checks both that
+  // the spans exist and that the control is transparent enough to let them show.
+  const spans = page.getByTestId("downloaded-span");
+  await expect.poll(async () => spans.count(), { timeout: 30_000 }).toBeGreaterThan(0);
+  const painted = await spans.first().evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { colour: style.backgroundColor, width: element.getBoundingClientRect().width };
+  });
+  expect(painted.colour).toBe("rgb(180, 83, 11)");
+  expect(painted.width).toBeGreaterThan(0);
+  const track = await page
+    .getByRole("slider", { name: "Seek" })
+    .evaluate((element) => getComputedStyle(element).backgroundColor);
+  expect(track).toBe("rgba(0, 0, 0, 0)");
+  await page.locator("div.relative.flex.h-5").first().screenshot({
+    path: "test-results/seek-bar.png",
+  });
+
+  // The two buttons beside Play step by ten seconds, in a real decoder.
+  const stepped = (await videoState(page)).time;
+  await page.getByRole("button", { name: "Back 10 seconds" }).click();
+  await expect.poll(async () => (await videoState(page)).time).toBeLessThan(stepped - 8);
+  const back = (await videoState(page)).time;
+  await page.getByRole("button", { name: "Forward 10 seconds" }).click();
+  await expect.poll(async () => (await videoState(page)).time).toBeGreaterThan(back + 8);
 
   // Keyboard pause and resume.
   await page.keyboard.press("Space");
