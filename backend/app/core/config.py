@@ -108,6 +108,11 @@ class Settings(BaseSettings):
     transcode_enabled: bool = True
     transcode_max_sessions: int = Field(default=1, ge=1, le=8)
     transcode_default_profile: Literal["1080p", "720p", "480p"] = "720p"
+    # The largest quality offered at all. Lower it on a machine that cannot keep up.
+    transcode_max_profile: Literal["1080p", "720p", "480p"] = "1080p"
+    # How much CPU conversion yields to playback and the API. 0 removes the handicap;
+    # negative values need privilege and are ignored without it.
+    transcode_nice: int = Field(default=10, ge=-20, le=19)
     transcode_preset: Literal["ultrafast", "superfast", "veryfast", "faster", "fast", "medium"] = (
         "veryfast"
     )
@@ -168,6 +173,15 @@ class Settings(BaseSettings):
             proxy = urlsplit(self.metadata_proxy_url.get_secret_value())
             if proxy.scheme not in {"http", "https"} or not proxy.hostname:
                 raise ValueError("METADATA_PROXY_URL must be an http:// or https:// proxy URL")
+        return self
+
+    @model_validator(mode="after")
+    def _validate_conversion(self) -> Self:
+        order = ("480p", "720p", "1080p")
+        if order.index(self.transcode_default_profile) > order.index(self.transcode_max_profile):
+            raise ValueError(
+                "TRANSCODE_DEFAULT_PROFILE cannot be larger than TRANSCODE_MAX_PROFILE"
+            )
         return self
 
     @model_validator(mode="after")

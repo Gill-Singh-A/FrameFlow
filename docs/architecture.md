@@ -181,6 +181,25 @@ and restart FFmpeg at any segment (`-ss` to the boundary, `-start_number n`) whe
 request falls outside what the current run is producing. Segments from different runs
 line up because their timestamps are absolute.
 
+**Quality profiles are a ceiling, not a size.** The scale filter clamps the output
+to `min(profile.height, ih)`, so no profile ever upscales, and the only reason to
+leave one out of the menu is that it would produce the same picture as a smaller one.
+The first rule compared the profile's height against the source's and so hid 1080p
+from every widescreen release: a 2.39:1 file sold as "1080p" is stored 1920×804, and
+804 is below 1080. The menu offered only 720p, which downscaled a native-height
+picture to 1720×720 for no reason. The rule is now every profile that really scales
+the source down, plus the smallest one that reaches it unscaled. Measured on a Pi 5
+with a 1920×804 10-bit HEVC episode, the two cost nearly the same, because software
+HEVC decoding dominates and scaling down saves little: 1.35× real time at the 1080p
+profile against 1.46× at 720p. `TRANSCODE_MAX_PROFILE` caps the list for a machine
+where that is not true.
+
+**Conversion yields CPU by default, and can be told not to.** FFmpeg runs at
+`nice 10` so that playback, range requests and the API stay responsive while it
+works. On a machine where conversion cannot keep up, that handicap is the wrong
+trade, so `TRANSCODE_NICE` sets the level and `0` removes it. Negative levels need
+privilege; `nice` warns and runs the process at normal priority without it.
+
 **Throttling.** FFmpeg would otherwise convert, and pull from the swarm, a whole film
 nobody is watching yet. Once it is more than `TRANSCODE_AHEAD_SECONDS` ahead of the
 last requested segment, it is paused with SIGSTOP, and resumed at half that. It runs

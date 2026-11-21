@@ -45,6 +45,7 @@ class ConversionInfo(BaseModel):
     enabled: bool
     ffmpeg_found: bool
     default_profile: str
+    max_profile: str
     max_sessions: int
 
 

@@ -113,7 +113,12 @@ priority. Seeking jumps straight to the new position.
   test pattern to 720p at about 4× real time, and real films are slower. One
   conversion runs at a time by default (`TRANSCODE_MAX_SESSIONS`).
 - **Quality:** the screen icon chooses Original (direct play) or a converted 1080p,
-  720p, or 480p, never larger than the file itself.
+  720p, or 480p. Conversion never upscales, so a profile larger than the picture
+  converts at the picture's own size with that profile's higher bitrate ceiling.
+  Widescreen releases need this: a 2.39:1 file sold as "1080p" is 1920×804, and
+  offering it only 720p threw away a third of its height. `TRANSCODE_MAX_PROFILE`
+  hides the larger choices on a machine that cannot keep up, and `TRANSCODE_NICE=0`
+  stops conversion yielding CPU to the rest of the app when it needs all of it.
 - **Start time** depends on the swarm. A file needs to arrive at least as fast as its
   bitrate: a 4 Mbit/s film needs about 0.5 MB/s. FrameFlow shows peers and speed while
   it waits, and explains when nothing arrives.

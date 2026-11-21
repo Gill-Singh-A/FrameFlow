@@ -44,6 +44,34 @@ def test_profiles_never_upscale() -> None:
     assert [p.id for p in profiles_for(240)] == ["480p"]  # the smallest still applies
 
 
+def test_a_widescreen_source_still_offers_the_largest_profile() -> None:
+    """A 2.39:1 "1080p" release is stored 1920x804, and must not lose 1080p for it."""
+    assert [p.id for p in profiles_for(804)] == ["1080p", "720p", "480p"]
+    assert [p.id for p in profiles_for(576)] == ["720p", "480p"]
+    # Offering it changes nothing about upscaling: the filter clamps to the source.
+    arguments = ffmpeg_arguments(
+        ffmpeg="ffmpeg",
+        input_url="http://127.0.0.1:1/x",
+        directory=Path("/tmp"),  # noqa: S108 - not written to; only the arguments are read
+        profile=PROFILES["1080p"],
+        generation=1,
+        start_index=0,
+        segment_seconds=6,
+        audio_stream=None,
+        subtitle_streams=[],
+        preset="veryfast",
+        threads=0,
+    )
+    assert "scale=-2:trunc(min(1080\\,ih)/2)*2" in arguments
+
+
+def test_the_profile_list_can_be_capped() -> None:
+    assert [p.id for p in profiles_for(1080, "720p")] == ["720p", "480p"]
+    assert [p.id for p in profiles_for(804, "720p")] == ["720p", "480p"]
+    assert [p.id for p in profiles_for(None, "480p")] == ["480p"]
+    assert [p.id for p in profiles_for(240, "480p")] == ["480p"]
+
+
 def test_ffmpeg_arguments_allow_only_loopback_http_input(tmp_path: Path) -> None:
     arguments = ffmpeg_arguments(
         ffmpeg="ffmpeg",

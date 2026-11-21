@@ -40,10 +40,27 @@ PROFILES: dict[str, Profile] = {
 }
 
 
-def profiles_for(source_height: int | None) -> list[Profile]:
-    """Profiles that do not upscale. A small source still gets the smallest one."""
-    fitting = [p for p in PROFILES.values() if source_height is None or p.height <= source_height]
-    return fitting or [PROFILES["480p"]]
+def profiles_for(source_height: int | None, limit: ProfileId = "1080p") -> list[Profile]:
+    """Profiles worth offering for a source this tall, largest first.
+
+    No profile upscales: `ffmpeg_arguments` clamps the output to `min(height, ih)`.
+    The only reason to leave one out is that it would produce the same picture as a
+    smaller one. So every profile that really scales the source down is offered, plus
+    the smallest one that reaches it unscaled.
+
+    That last part is what widescreen releases need. A 2.39:1 "1080p" file is stored
+    1920x804, and testing 1080 against 804 alone hid the 1080p profile, so a source
+    at native height could only be converted down to 720. Its 1080p entry now
+    converts at 1920x804, with the bitrate ceiling the larger profile carries.
+
+    `limit` caps the list for a machine that cannot afford the larger encodes.
+    """
+    allowed = [p for p in PROFILES.values() if p.height <= PROFILES[limit].height]
+    if source_height is None:
+        return allowed
+    smaller = [p for p in allowed if p.height < source_height]
+    native = next((p for p in reversed(allowed) if p.height >= source_height), None)
+    return ([native] if native else []) + smaller or [allowed[-1]]
 
 
 def segment_count(duration: float, segment_seconds: int) -> int:

@@ -79,7 +79,11 @@ export function SettingsPage() {
                   ? "Turned off (TRANSCODE_ENABLED=false)"
                   : !data.conversion.ffmpeg_found
                     ? "Unavailable: FFmpeg was not found"
-                    : `On, ${data.conversion.default_profile} by default, ${data.conversion.max_sessions} at a time`}
+                    : `On, ${data.conversion.default_profile} by default${
+                        data.conversion.max_profile === "1080p"
+                          ? ""
+                          : `, ${data.conversion.max_profile} at most`
+                      }, ${data.conversion.max_sessions} at a time`}
               </dd>
             </dl>
             <p className="mt-2 text-xs text-faint">

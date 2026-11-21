@@ -485,6 +485,7 @@ describe("Browse, My List, Settings", () => {
             enabled: true,
             ffmpeg_found: true,
             default_profile: "720p",
+            max_profile: "1080p",
             max_sessions: 1,
           },
           torrent_engine: {
@@ -520,6 +521,7 @@ describe("Browse, My List, Settings", () => {
             enabled: true,
             ffmpeg_found: true,
             default_profile: "720p",
+            max_profile: "1080p",
             max_sessions: 1,
           },
           torrent_search: {

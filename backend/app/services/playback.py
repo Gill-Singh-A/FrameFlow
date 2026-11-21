@@ -642,7 +642,7 @@ class PlaybackManager:
 
     def profiles(self, live: LiveSession) -> list[Profile]:
         height = live.info.video.height if live.info and live.info.video else None
-        return profiles_for(height)
+        return profiles_for(height, self.settings.transcode_max_profile)
 
     def default_profile(self, live: LiveSession) -> Profile:
         fitting = self.profiles(live)
@@ -696,7 +696,7 @@ class PlaybackManager:
             self._ensure_transcoding_available()
             if live.delivery != "hls":
                 self._ensure_conversion_slot(exclude=live)
-            if profile is not None and profile not in PROFILES:
+            if profile is not None and profile not in {p.id for p in self.profiles(live)}:
                 raise AppError("invalid_profile", "That quality is not available.", 422)
             audio_count = len(live.info.audio) if live.info else 0
             if audio_stream is not None and not 0 <= audio_stream < max(audio_count, 1):
@@ -766,6 +766,7 @@ class PlaybackManager:
             subtitle_streams=text_streams[:MAX_SUBTITLE_STREAMS],
             preset=self.settings.transcode_preset,
             threads=self.settings.transcode_threads,
+            nice=self.settings.transcode_nice,
             ahead_segments=max(self.settings.transcode_ahead_seconds // seconds, 2),
             max_cache_bytes=self.settings.transcode_max_cache_mib * 1024 * 1024,
             segment_timeout=self.settings.transcode_segment_timeout_seconds,

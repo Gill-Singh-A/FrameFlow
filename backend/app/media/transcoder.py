@@ -59,6 +59,7 @@ class Transcoder:
         subtitle_streams: list[int],
         preset: str,
         threads: int,
+        nice: int,
         ahead_segments: int,
         max_cache_bytes: int,
         segment_timeout: float,
@@ -74,6 +75,7 @@ class Transcoder:
         self.subtitle_streams = subtitle_streams
         self.preset = preset
         self.threads = threads
+        self.nice = nice
         self.ahead_segments = ahead_segments
         self.max_cache_bytes = max_cache_bytes
         self.segment_timeout = segment_timeout
@@ -188,9 +190,10 @@ class Transcoder:
             preset=self.preset,
             threads=self.threads,
         )
-        nice = shutil.which("nice")
+        nice = shutil.which("nice") if self.nice else None
         if nice:
-            arguments = [nice, "-n", "10", *arguments]  # playback and the API come first
+            # Playback and the API come first, unless TRANSCODE_NICE says otherwise.
+            arguments = [nice, "-n", str(self.nice), *arguments]
         try:
             self.process = await asyncio.create_subprocess_exec(
                 *arguments,

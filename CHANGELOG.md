@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- **Widescreen releases get their full height back.** The quality menu left out
+  any profile taller than the picture, and a 2.39:1 release sold as "1080p" is
+  stored 1920×804. That hid 1080p and left the only converted choice downscaling
+  a native-height picture to 720. Conversion never upscales — the filter clamps to
+  the source — so the menu now offers every profile that really scales the source
+  down plus the smallest one that reaches it unscaled. On a Pi 5 the two cost
+  nearly the same for a 10-bit HEVC source: 1.35× real time at 1080p against
+  1.46× at 720p, since software HEVC decoding dominates.
+
+### New settings
+
+- `TRANSCODE_MAX_PROFILE` (default `1080p`) caps the largest quality offered, for
+  a machine that cannot convert the larger ones faster than real time. It cannot
+  be smaller than `TRANSCODE_DEFAULT_PROFILE`, and startup says so if it is.
+- `TRANSCODE_NICE` (default `10`, unchanged behaviour) sets how much CPU
+  conversion yields to playback and the API. `0` removes the handicap; negative
+  levels need privilege and are ignored without it.
+
 ## 1.2.0 (2026-11-09)
 
 ### New features

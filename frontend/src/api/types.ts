@@ -167,6 +167,7 @@ export interface AppSettings {
     enabled: boolean;
     ffmpeg_found: boolean;
     default_profile: string;
+    max_profile: string;
     max_sessions: number;
   };
   torrent_search: {

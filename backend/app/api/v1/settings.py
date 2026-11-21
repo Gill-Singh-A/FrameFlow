@@ -57,6 +57,7 @@ async def _read(container: ContainerDep, session: SessionDep) -> SettingsRespons
             enabled=config.transcode_enabled,
             ffmpeg_found=shutil.which(config.ffmpeg_path) is not None,
             default_profile=config.transcode_default_profile,
+            max_profile=config.transcode_max_profile,
             max_sessions=config.transcode_max_sessions,
         ),
         torrent_search=TorrentSearchInfo(
