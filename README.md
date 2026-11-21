@@ -75,8 +75,13 @@ each season is searched individually.
 - **Torrent file:** parsed on your machine, with no network contact.
 - **Magnet link:** stored after validation. **Inspect** then asks peers for the file
   list. It downloads no media, and it leaves the swarm as soon as it has the list.
-- **Torrent search:** Find torrents searches TPB, YTS, and EZTV directly from the
-  title page.
+- **Torrent search:** Find torrents searches the indexers you enable, directly from
+  the title page. TPB, YTS and EZTV each answer with JSON. Nyaa (anime and live
+  action) is read from its RSS feed, and 1337x from its search pages, because
+  neither publishes an API; those two are the first to break when a site changes
+  shape, and a search that fails says so rather than reporting no results.
+  1337x lists an info hash only on a result's own page, so it fetches the top
+  `TORRENT_SEARCH_1337X_DETAIL_LIMIT` rows (10 by default) one page at a time.
 - **Open catalogs:** set `CATALOG_INTERNET_ARCHIVE_ENABLED=true` to search Internet
   Archive items that declare a Creative Commons license or public-domain mark.
 - **Download:** start downloading a source ahead of playback for smoother viewing.

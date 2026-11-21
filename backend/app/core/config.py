@@ -86,6 +86,13 @@ class Settings(BaseSettings):
     torrent_search_yts_url: str = "https://yts.mx"
     torrent_search_eztv_enabled: bool = False
     torrent_search_eztv_url: str = "https://eztv.re"
+    torrent_search_nyaa_enabled: bool = False
+    torrent_search_nyaa_url: str = "https://nyaa.si"
+    torrent_search_1337x_enabled: bool = False
+    torrent_search_1337x_url: str = "https://1337x.to"
+    # 1337x puts an info hash only on a result's own page, so each result followed
+    # costs another request. This caps how many of the best-seeded rows are followed.
+    torrent_search_1337x_detail_limit: int = Field(default=10, ge=1, le=30)
     torrent_search_timeout_seconds: float = Field(default=10.0, gt=0, le=30)
     torrent_search_auto_source: bool = True
 

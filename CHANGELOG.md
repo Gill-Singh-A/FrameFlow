@@ -10,6 +10,13 @@
   status carries them as `buffer.downloaded_spans`.
 - **Back and forward ten seconds** from two buttons beside Play, matching what the
   left and right arrow keys already did.
+- **Two more torrent indexers: Nyaa and 1337x.** Neither publishes an API, so Nyaa
+  is read from its RSS feed and 1337x from its own search pages. Both are off until
+  enabled, and both report themselves unavailable when a site refuses them rather
+  than reporting that it had no results. Nyaa covers anime and live action; its
+  audio, literature and software categories are dropped, since none of them play.
+  1337x lists an info hash only on a result's own page, so a search follows the
+  best-seeded rows one page at a time, up to a configurable limit.
 
 ### Fixes
 
@@ -17,6 +24,15 @@
   paints its own opaque track over anything behind it, so the bar showing how far
   the browser had buffered was hidden in Chromium from the start. The control now
   draws only its thumb, and the layers behind it show.
+
+- **A provider's redirect no longer reads as an empty answer.** The outbound client
+  does not follow redirects by design, so a moved provider address returned a
+  redirect's empty body, which looked like a provider with nothing to say. It is now
+  reported as a redirect, naming the configured address as the thing to fix.
+
+- **A 403 from a provider that takes no credentials said the wrong thing.** Every
+  refusal was reported as rejected credentials; for an indexer with no credentials
+  at all, it now says the client was refused.
 
 - **Widescreen releases get their full height back.** The quality menu left out
   any profile taller than the picture, and a 2.39:1 release sold as "1080p" is
@@ -35,6 +51,11 @@
 - `TRANSCODE_NICE` (default `10`, unchanged behaviour) sets how much CPU
   conversion yields to playback and the API. `0` removes the handicap; negative
   levels need privilege and are ignored without it.
+- `TORRENT_SEARCH_NYAA_ENABLED` and `TORRENT_SEARCH_1337X_ENABLED` (both default
+  `false`) turn on the two new indexers, with `TORRENT_SEARCH_NYAA_URL` and
+  `TORRENT_SEARCH_1337X_URL` to point them elsewhere.
+- `TORRENT_SEARCH_1337X_DETAIL_LIMIT` (default `10`, max `30`) bounds how many
+  results a 1337x search fetches hashes for, one request each.
 
 ## 1.2.0 (2026-11-09)
 

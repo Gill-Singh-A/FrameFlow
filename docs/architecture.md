@@ -265,6 +265,40 @@ between its two API hostnames. Diagnostics tells DNS blocking apart from an outa
 checking whether the system resolver's addresses accept a connection while the DoH
 addresses do, trying IPv4 first so a missing IPv6 route isn't mistaken for blocking.
 
+## Indexers without an API
+
+Three indexers answer with JSON. Two do not: Nyaa publishes an RSS feed, and 1337x
+publishes only its own search pages. Both therefore hand the app untrusted markup.
+
+`html.parser` tokenises both, deliberately, the feed included. It is in the standard
+library, so no parser dependency enters the project; it never resolves or expands
+entity declarations, so a hostile feed cannot mount an entity-expansion attack through
+it, which `xml.etree` would admit; and it reads unclosed markup as tag soup instead of
+raising, which is what a page cut short by the fetch cap needs. The trade is weaker
+feed validation, which the readers make up for by trusting no field: a record whose
+hash is not forty hex characters, or whose size or peer counts do not parse, is
+dropped rather than guessed at, and a truncated record is dropped with it. Readers in
+`providers/torrent_search/scrape.py` are `str` in, data out, with no I/O, so every
+awkward case is a fixture.
+
+Table cells are keyed by their `class` tokens rather than column position, so a column
+added or reordered upstream costs nothing, and only text sitting directly in a cell
+counts — the size cell holds a nested span, and counting that too would run two
+numbers together. A 1337x query lands inside a URL path rather than a parameter, so
+every reserved character is encoded and dots along with them, since a bare `..` would
+walk the request to a different endpoint.
+
+1337x lists an info hash only on a result's own page, so a search costs one request
+for the list plus one for each result followed. `TORRENT_SEARCH_1337X_DETAIL_LIMIT`
+bounds that fan-out to the best-seeded rows. One unreadable result page costs one
+result; when every one of them is refused, the provider reports itself unavailable
+rather than returning an empty list, because an indexer that is blocking the client
+and an indexer with nothing to offer are not the same answer. For the same reason a
+403 from an indexer that takes no credentials says the client was refused, not that a
+key was rejected, and a redirect is an error rather than an empty page, since the
+outbound client does not follow redirects and reading a redirect's body would look
+like "nothing found".
+
 ## Cache policy
 
 Downloaded media is measured in allocated blocks, since torrent files are sparse until

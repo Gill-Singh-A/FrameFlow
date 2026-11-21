@@ -68,7 +68,7 @@ async def test_gateway_listens_on_loopback_and_resists_abuse() -> None:
 
 UNLICENSED_INDEXES = re.compile(
     r"piratebay|thepiratebay|1337x|rarbg|torrentgalaxy|kickass|limetorrents|eztv|yts\.mx|"
-    r"torrentz2|zooqle|magnetdl|torlock",
+    r"torrentz2|zooqle|magnetdl|torlock|nyaa",
     re.I,
 )
 
